@@ -116,6 +116,23 @@ nav>a{margin-left:auto}
 #categories a{font-size:13px;padding:6px 9px}
 .lesson,#rules .panel{padding:16px}
 }
+/* 财务分析按标准逐项展开，长名称在手机上自然换行 */
+#finance .panel{padding:18px 22px}
+#finance .panel p{padding:6px 0;line-height:1.9}
+#finance summary{cursor:pointer;font-weight:600}
+#finance summary span{display:inline-block;border-radius:6px;padding:2px 9px;margin-right:10px;font-size:13px}
+#finance .ok{background:#e5f5ef;color:#106750}
+#finance .miss{background:#fff1df;color:#944813}
+#finance input{width:auto;height:auto;accent-color:#126e64}
+#finance label{cursor:pointer}
+#finance select{max-width:100%}
+#finance summary+div{margin-top:12px}
+#finance .row{margin:22px 0 10px}
+@media(max-width:900px){
+  nav{height:auto;padding-top:14px;gap:12px}
+  nav>a{margin-left:auto}
+  .tabs{order:3;width:100%;justify-content:space-between;height:44px;font-size:clamp(12px,3.5vw,15px);gap:0}
+}
 </style>
 </head>
 <body>
@@ -125,6 +142,7 @@ nav>a{margin-left:auto}
 <a href="#today" data-page="daily">今日选股</a>
 <a href="#history" data-page="history">历史涨跌</a>
 <a href="#learn" data-page="learn">学习中心</a>
+<a href="#finance" data-page="finance">财务分析</a>
 </div>
 <a href="https://github.com/axin1240101543/DumbMoney" target="_blank" rel="noopener noreferrer">GitHub ↗</a></nav></header>
 <main>
@@ -176,6 +194,11 @@ nav>a{margin-left:auto}
 <input type="range" id="price" min="10" max="30" step="0.5" value="15">
 <output id="metrics" for="price"></output>
 </article>
+</section>
+<section id="finance" hidden>
+<div class="row"><h1>财务分析</h1><select id="period" aria-label="公司与财报期"></select></div>
+<div id="analysis"></div>
+<footer>财报按报告期归档，价格和估值以分析中标注的行情日期为准。</footer>
 </section>
 </main>
 <script>
@@ -580,12 +603,90 @@ byId('sortChange').onclick = ()=>{
   order.value = order.value==='desc'?'asc':'desc'
   rank()
 }
+// 读取部署时生成的财务分析目录，切换报告时沿用用户选择
+async function finance(){
+  const selector = byId('period')
+  const root = byId('analysis')
+  root.textContent = '正在读取财务分析…'
+  let file
+  try {
+    if(!selector.options.length){
+      const names = (await read('./finance.txt')).trim().split(/\r?\n/)
+      for(const name of names) selector.add(new Option(name.replace(/\.txt$/,''),name))
+    }
+    file = selector.value
+    const path = './财务分析/'+encodeURIComponent(file)
+    const text = await read(path)
+    if(file!==selector.value) return
+    renderFinance(text,path)
+  } catch {
+    if(!file || file===selector.value) root.textContent = '财务分析暂时无法读取，请重新打开此页。'
+  }
+}
+// 从同一份 TXT 生成结论、三表解读、逐条核算和资料来源
+function renderFinance(text,path){
+  const root = byId('analysis')
+  const [intro,...parts] = text.trim().replaceAll('\r','').split(/\n\n(?=【)/)
+  const [name,period] = intro.split('\n')
+  root.replaceChildren()
+  const links = add(root,'div','','tools')
+  add(links,'a','查看分析 TXT ↗').href = path
+  const brief = add(root,'div','','panel')
+  add(brief,'h2',name)
+  add(brief,'small',period)
+  for(const part of parts){
+    const [heading,...lines] = part.split('\n')
+    if(heading==='【按选股标准逐项核对】'){
+      financeChecks(root,lines.join('\n').trim().split(/\n\n/))
+      continue
+    }
+    const box = heading==='【结论】'?brief:add(root,'section','','panel')
+    if(box!==brief) add(box,'h2',heading.slice(1,-1))
+    for(const line of lines.filter(Boolean)){
+      // 原文链接使用独立标签页，避免丢失当前报告位置
+      const source = line.match(/^(.+?) (https:\/\/\S+)$/)
+      if(source){
+        const link = add(add(box,'p'),'a',source[1]+' ↗')
+        link.href = source[2]
+        link.target = '_blank'
+        link.rel = 'noopener noreferrer'
+        if(source[1].includes('第三季度报告（深交所')) links.append(link.cloneNode(true))
+      } else add(box,line.includes('｜')?'h3':'p',line)
+    }
+  }
+}
+// 根据原文的判定结果统计通过数，并支持只看未通过的项目
+function financeChecks(root,blocks){
+  const head = add(root,'div','','row')
+  const title = add(head,'h2')
+  const label = add(head,'label')
+  const filter = add(label,'input')
+  filter.type = 'checkbox'
+  label.append(' 只看未通过')
+  const passed = []
+  for(const block of blocks){
+    const [header,...lines] = block.split('\n')
+    const [id,status,name] = header.split('｜')
+    const ok = status==='通过'
+    const detail = add(root,'details','','panel')
+    detail.open = true
+    const summary = add(detail,'summary')
+    add(summary,'span',status,ok?'ok':'miss')
+    summary.append(id+'　'+name)
+    const body = add(detail,'div')
+    for(const line of lines) add(body,'p',line)
+    if(ok) passed.push(detail)
+  }
+  title.textContent = '逐项核对 · '+passed.length+' 项通过 / '+(blocks.length-passed.length)+' 项未通过'
+  filter.onchange = ()=>{ for(const item of passed) item.hidden = filter.checked }
+}
+byId('period').onchange = finance
 // 使用独立锚点切换栏目，保留原有日期链接
 function route() {
   const hash = location.hash.slice(1)
   // 指标深链接也激活学习中心，并清空可能隐藏目标的旧搜索
   const lessonLink = /^learn-\d+$/.test(hash)
-  const active = lessonLink?'learn':['rules','history','learn'].includes(hash)?hash:'daily'
+  const active = lessonLink?'learn':['rules','history','learn','finance'].includes(hash)?hash:'daily'
   if(active==='learn') byId('query').value = ''
   for(const link of document.querySelectorAll('.tabs a')){
     const selected = link.dataset.page===active
@@ -603,6 +704,7 @@ function route() {
     }
   }
   if(active==='history') loadHistory()
+  if(active==='finance' && !byId('analysis').children.length) finance()
   if(active==='learn') loadLessons()
   if(active==='daily' && dates.length) show()
 }

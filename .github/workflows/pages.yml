@@ -29,6 +29,10 @@ jobs:
           mkdir -p site/学习中心
           cp 学习中心/*.txt site/学习中心/
           cp index.html 选股标准.txt 历史涨跌.txt site/
+          # 按公司和财报期收录分析，保留原文供下载
+          mkdir -p site/财务分析
+          cp 财务分析/*.txt site/财务分析/
+          find site/财务分析 -maxdepth 1 -name '*.txt' -printf '%f\n' | LC_ALL=C sort -r > site/finance.txt
           find 选股 -type f -name '*.txt' | LC_ALL=C sort -r | while read -r file; do
             if [[ "$file" =~ ^选股/([0-9]{4})/([0-9]{2})/([0-9]{8})\.txt$ ]]; then
               date="${BASH_REMATCH[3]}"
