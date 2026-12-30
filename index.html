@@ -60,6 +60,20 @@ td:first-child,th:first-child{position:sticky;left:0;background:#f7fafb}
 .tabs a{display:grid;align-items:center;border-bottom:3px solid transparent;color:#617580;padding-top:3px}
 .tabs a[aria-current]{border-color:#126e64;color:#126e64;font-weight:700}
 .tabs a:hover{text-decoration:none;color:#126e64}
+/* 提示框贴齐链接右侧，避免在窄屏上超出视口或挡住点击 */
+.github{position:relative}
+.github-hint{
+  position:absolute;right:0;top:calc(100% + 8px);z-index:3;pointer-events:none;
+  width:min(270px,88vw);padding:20px 12px;border-radius:16px;background:#fff;
+  box-shadow:0 4px 20px #142b4130;color:#162d38;text-align:center;
+  font-size:15px;font-weight:400;visibility:hidden;opacity:0;
+  transition:opacity .15s ease
+}
+/* 键盘聚焦同样展示提示，触屏点击直接打开链接 */
+.github:focus-visible .github-hint{visibility:visible;opacity:1}
+@media(hover:hover){
+  .github:hover .github-hint{visibility:visible;opacity:1}
+}
 #rules .panel,.lesson{padding:21px 24px}
 #rules .panel p{padding:8px 0 0}
 h3{font-size:16px;color:#116d62;margin:18px 0 4px}
@@ -88,7 +102,8 @@ nav>a{margin-left:auto}
 <a href="#today" data-page="daily">今日选股</a>
 <a href="#learn" data-page="learn">学习中心</a>
 </div>
-<a href="https://github.com/axin1240101543/DumbMoney" target="_blank" rel="noopener noreferrer">GitHub ↗</a></nav></header>
+<a class="github" href="https://github.com/axin1240101543/DumbMoney" target="_blank" rel="noopener noreferrer" aria-label="GitHub" aria-describedby="github-hint">GitHub ↗
+<span class="github-hint" id="github-hint" role="tooltip">在新标签页中打开链接</span></a></nav></header>
 <main>
 <section id="daily">
 <div class="row"><div><h1 id="title">选股日报</h1><small id="meta"></small></div>
