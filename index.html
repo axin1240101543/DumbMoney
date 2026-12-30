@@ -60,6 +60,20 @@ td:first-child,th:first-child{position:sticky;left:0;background:#f7fafb}
 .tabs a{display:grid;align-items:center;border-bottom:3px solid transparent;color:#617580;padding-top:3px}
 .tabs a[aria-current]{border-color:#126e64;color:#126e64;font-weight:700}
 .tabs a:hover{text-decoration:none;color:#126e64}
+/* 涨跌列用正负号和颜色同时区分方向 */
+#history .up{color:#bc383b;font-weight:650}
+#history .down{color:#087662;font-weight:650}
+#history td:last-child{min-width:0;white-space:nowrap}
+#history td small{display:block;font-weight:400}
+#history .tools{flex-wrap:wrap}
+#history .num{font-variant-numeric:tabular-nums}
+#history #stats{font-size:15px}
+#history #stats span{padding-left:12px}
+#history #sortChange{border:0;background:transparent;height:auto;padding:0;font-weight:600}
+@media(max-width:760px){
+  .tabs{gap:12px}
+  #history .tools input{width:100%}
+}
 #rules .panel,.lesson{padding:21px 24px}
 #rules .panel p{padding:8px 0 0}
 h3{font-size:16px;color:#116d62;margin:18px 0 4px}
@@ -86,6 +100,7 @@ nav>a{margin-left:auto}
 <div class="tabs">
 <a href="#rules" data-page="rules">选股标准</a>
 <a href="#today" data-page="daily">今日选股</a>
+<a href="#history" data-page="history">历史涨跌</a>
 <a href="#learn" data-page="learn">学习中心</a>
 </div>
 <a href="https://github.com/axin1240101543/DumbMoney" target="_blank" rel="noopener noreferrer">GitHub ↗</a></nav></header>
@@ -95,6 +110,24 @@ nav>a{margin-left:auto}
 <div class="tools"><button id="older">上一期</button><select id="date" aria-label="按报告日期筛选"></select><button id="newer">下一期</button><button id="latest">最新一期</button></div></div>
 <div id="report" aria-live="polite">正在加载历史记录…</div>
 <footer class="row"><span>按北京时间归档 · 历史观察记录仅供研究</span><a id="raw" hidden>查看原文 ↗</a></footer>
+</section>
+<section id="history" hidden>
+<div class="row"><div><h1>历史涨跌</h1><small id="snapshot"></small></div>
+<a href="./历史涨跌.txt" target="_blank" rel="noopener">查看 TXT 原文 ↗</a></div>
+<div class="panel">
+<div class="head">
+<div id="stats" aria-live="polite">正在加载…</div>
+<div class="tools">
+<select id="kind" aria-label="筛选类型"><option value="">全部类型</option><option>A股</option><option>ETF</option><option>境内ETF</option><option>境外ETF</option></select>
+<select id="direction" aria-label="涨跌排序"><option value="desc">涨幅从高到低</option><option value="asc">跌幅从大到小</option></select>
+<input id="symbol" type="search" aria-label="搜索证券" placeholder="搜索名称或代码">
+</div></div>
+<div class="scroll"><table>
+<thead><tr><th>名称 / 代码</th><th class="num" aria-sort="descending"><button id="sortChange">累计涨跌 ↓</button></th><th>首次报告 ↗</th><th>基准行情日</th><th class="num">基准价</th><th class="num">最新价</th><th>币种</th><th>行情时间</th></tr></thead>
+<tbody id="ranking"></tbody></table></div>
+<p id="nothing" hidden>没有匹配的记录</p>
+</div>
+<footer id="method"></footer>
 </section>
 <section id="rules" hidden>
 <div class="row"><h1>选股标准</h1><a href="#learn">看不懂指标？去学习中心 →</a></div>
@@ -244,7 +277,7 @@ async function init() {
   byId('older').onclick = ()=>choose(dates[dateBox.selectedIndex+1])
   byId('newer').onclick = ()=>choose(dates[dateBox.selectedIndex-1])
   byId('latest').onclick = ()=>choose(dates[0])
-  if(!['#rules','#learn'].includes(location.hash)) await show()
+  if(!byId('daily').hidden) await show()
 }
 // 每个分组下依次记录指标名称、通俗解释和算例
 const lessons = `企业质量与估值
@@ -332,10 +365,70 @@ async function rules() {
     root.textContent = '标准加载失败，请重新打开此页。'
   }
 }
+// 历史快照按行保存代码、名称、类型、日期、价格、币种和价格变动
+let records = []
+// 先筛选再排序，涨跌列按数值排序，点击日期回到首份报告
+function rank() {
+  const type = byId('kind').value
+  const key = byId('symbol').value.trim().toLowerCase()
+  const descending = byId('direction').value==='desc'
+  const rows = records.filter(r=>r[2].endsWith(type) && (r[0]+r[1]).toLowerCase().includes(key))
+  rows.sort((a,b)=>(parseFloat(b[9])-parseFloat(a[9]))*(descending?1:-1))
+  const button = byId('sortChange')
+  button.textContent = '累计涨跌 '+(descending?'↓':'↑')
+  button.parentElement.setAttribute('aria-sort',descending?'descending':'ascending')
+  const body = byId('ranking')
+  body.replaceChildren()
+  let up = 0, down = 0
+  for(const [code,name,kind,date,baseDate,base,time,price,currency,change] of rows){
+    const row = add(body,'tr')
+    const cell = add(row,'td',name)
+    add(cell,'small',code+' · '+kind)
+    const value = parseFloat(change)
+    if(value>0) up++
+    if(value<0) down++
+    add(row,'td',(value>0?'+':'')+change,'num '+(value>0?'up':value<0?'down':''))
+    add(add(row,'td'),'a',label(date)).href='#'+date
+    add(row,'td',baseDate)
+    add(row,'td',base,'num')
+    add(row,'td',price,'num')
+    add(row,'td',currency)
+    add(row,'td',time)
+  }
+  // 统计跟随分类和搜索更新
+  const stats = byId('stats')
+  stats.textContent = '共 '+rows.length+' 只'
+  add(stats,'span','上涨 '+up,'up')
+  add(stats,'span','下跌 '+down,'down')
+  add(stats,'span','持平 '+(rows.length-up-down))
+  byId('nothing').hidden = rows.length>0
+}
+// 独立读取快照，保留原文中的市场时间和计算说明
+async function loadHistory() {
+  if(records.length) return
+  try {
+    const lines = (await read('./历史涨跌.txt')).trim().split(/\r?\n/)
+    const start = lines.findIndex(line=>line.startsWith('代码 |'))
+    if(start<0) throw Error('缺少表头')
+    byId('snapshot').textContent = lines[0].split('·').pop()+' · '+lines[1]
+    byId('method').textContent = lines.slice(2,start).join(' ')
+    records = lines.slice(start+1).filter(Boolean).map(cells)
+    rank()
+  } catch {
+    byId('stats').textContent = '加载失败，请刷新重试'
+  }
+}
+// 分类、搜索、下拉框及表头共用同一排序逻辑
+byId('kind').onchange = byId('direction').onchange = byId('symbol').oninput = rank
+byId('sortChange').onclick = ()=>{
+  const order = byId('direction')
+  order.value = order.value==='desc'?'asc':'desc'
+  rank()
+}
 // 使用独立锚点切换栏目，保留原有日期链接
 function route() {
   const hash = location.hash.slice(1)
-  const active = ['rules','learn'].includes(hash)?hash:'daily'
+  const active = ['rules','history','learn'].includes(hash)?hash:'daily'
   for(const link of document.querySelectorAll('.tabs a')){
     const selected = link.dataset.page===active
     byId(link.dataset.page).hidden = !selected
@@ -343,6 +436,7 @@ function route() {
     else link.removeAttribute('aria-current')
   }
   if(active==='rules') rules()
+  if(active==='history') loadHistory()
   if(active==='learn') learn()
   if(active==='daily' && dates.length) show()
   window.scrollTo(0,0)

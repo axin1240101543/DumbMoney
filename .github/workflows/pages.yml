@@ -25,7 +25,7 @@ jobs:
       - name: 生成报告索引
         run: |
           mkdir site
-          cp index.html 选股标准.txt site/
+          cp index.html 选股标准.txt 历史涨跌.txt site/
           find 选股 -type f -name '*.txt' | LC_ALL=C sort -r | while read -r file; do
             if [[ "$file" =~ ^选股/([0-9]{4})/([0-9]{2})/([0-9]{8})\.txt$ ]]; then
               date="${BASH_REMATCH[3]}"
