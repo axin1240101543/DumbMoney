@@ -128,6 +128,20 @@ nav>a{margin-left:auto}
 #finance select{max-width:100%}
 #finance summary+div{margin-top:12px}
 #finance .row{margin:22px 0 10px}
+/* 对比表固定指标列，窄屏可横向查看多家公司的核算 */
+#finance input[type=search]{height:39px;width:230px;max-width:100%}
+#finance a[aria-current]{background:#126e64;color:white}
+#finance .modes a,#companies label{padding:7px 12px;border:1px solid #d3dfe4;border-radius:9px;text-decoration:none}
+#companies{margin-top:14px}
+#companies label:has(:checked){background:#e5f5ef;border-color:#84bcb1}
+#matrix{padding:0;margin:14px 0}
+#matrix table{white-space:normal;line-height:1.65}
+#matrix th,#matrix td{vertical-align:top;min-width:245px}
+#matrix tr>:first-child{position:sticky;left:0;background:#f7fafb;min-width:110px;width:19%}
+#matrix small{display:block;font-weight:400;margin-top:5px}
+#matrix summary{font-weight:500}
+#matrix tbody tr:hover{background:#f5fbfa}
+@media(max-width:650px){#matrix tr>:not(:first-child){min-width:180px}}
 @media(max-width:900px){
   nav{height:auto;padding-top:14px;gap:12px}
   nav>a{margin-left:auto}
@@ -196,8 +210,21 @@ nav>a{margin-left:auto}
 </article>
 </section>
 <section id="finance" hidden>
-<div class="row"><h1>财务分析</h1><select id="period" aria-label="公司与财报期"></select></div>
+<div class="row"><h1>财务分析</h1><div class="tools modes"><a href="#finance">单份报告</a><a href="#compare">公司对比</a></div></div>
+<select id="period" aria-label="公司与财报期"></select>
 <div id="analysis"></div>
+<!-- 公司搜索只筛选候选列表，指标搜索只筛选表格行 -->
+<div id="comparison" hidden>
+<div class="panel">
+<div class="tools"><input id="companyQuery" type="search" placeholder="搜索公司、代码或报告期" aria-label="搜索公司、代码或报告期"><button id="pickAll">全选搜索结果</button><button id="clearPicks">清空选择</button></div>
+<div id="companies" class="tools"></div>
+<small id="companyHint" role="status"></small>
+</div>
+<div class="row"><div class="tools"><input id="metricQuery" type="search" placeholder="搜索指标，如 ROE、分红" aria-label="搜索指标"><label><input type="checkbox" id="different"> 只看通过结果不同的项</label></div></div>
+<div id="compareHint" role="status"></div>
+<div class="panel scroll" id="matrix"></div>
+<small>点击表中数值展开标准、核算和解读。通过数按全部 16 项统计，仅反映各报告基准日的情况。</small>
+</div>
 <footer>财报按报告期归档，价格和估值以分析中标注的行情日期为准。</footer>
 </section>
 </main>
@@ -678,19 +705,137 @@ function financeChecks(root,blocks){
     add(summary,'span',status,ok?'ok':'miss')
     summary.append(id+'　'+name)
     const body = add(detail,'div')
-    for(const line of lines) add(body,'p',line)
+    // 对比摘要仅供横向浏览，单份报告保留完整核算
+    for(const line of lines) if(!line.startsWith('对比：')) add(body,'p',line)
     if(ok) passed.push(detail)
   }
   title.textContent = '逐项核对 · '+passed.length+' 项通过 / '+(blocks.length-passed.length)+' 项未通过'
   filter.onchange = ()=>{ for(const item of passed) item.hidden = filter.checked }
 }
 byId('period').onchange = finance
+// 按编号匹配各份报告，避免同一项因标题略有不同而错位
+async function readComparison(file){
+  const text = (await read('./财务分析/'+encodeURIComponent(file))).replaceAll('\r','')
+  const [title,period] = text.split('\n')
+  const section = text.split('【按选股标准逐项核对】')[1].split('\n【')[0]
+  // 每个编号保存原判定、可选的对比摘要和完整核算
+  const items = new Map()
+  for(const block of section.trim().split(/\n\n+/)){
+    const [header,...lines] = block.split('\n')
+    const [id,status,name] = header.split('｜')
+    if(!/^\d{2}$/.test(id)) continue
+    const value = lines.find(line=>line.startsWith('对比：'))?.slice(3)
+    items.set(id,{status,name,value,lines:lines.filter(line=>!line.startsWith('对比：'))})
+  }
+  if(!items.size) throw Error(file)
+  // 从原报告提取行情日期，未标明时不推测
+  const date = period.match(/行情基准日为(.*?)。|估值与走势取(.*?)收盘/)
+  return {title:title.replace('财务分析',''),date:date?.[1] ?? date?.[2] ?? '见原报告',items}
+}
+// 保存报告和对应复选框，切换页面、搜索时保持已选项
+const choices = []
+async function loadComparison(){
+  const box = byId('companies')
+  if(box.children.length) return
+  box.textContent = '正在读取报告…'
+  try{
+    const files = (await read('./finance.txt')).trim().split(/\r?\n/).filter(Boolean)
+    // 单份异常不影响其它公司，默认勾选两家不同公司
+    const results = await Promise.allSettled(files.map(readComparison))
+    const selected = new Set()
+    box.replaceChildren()
+    results.forEach((result,index)=>{
+      if(result.status==='rejected'){
+        add(box,'small',files[index]+' 读取失败')
+        return
+      }
+      const report = result.value
+      const company = report.title.split('｜')[0]
+      const label = add(box,'label')
+      const input = add(label,'input')
+      input.type = 'checkbox'
+      input.checked = selected.size<2 && !selected.has(company)
+      if(input.checked) selected.add(company)
+      input.onchange = compareReports
+      label.append(' '+report.title)
+      choices.push({report,input,label})
+    })
+    compareReports()
+  } catch {
+    box.textContent = '报告目录读取失败，请重新打开公司对比。'
+  }
+}
+// 独立过滤公司与指标，统计和差异判断始终基于全部已选报告
+function compareReports(){
+  const query = byId('companyQuery').value.trim().toLowerCase()
+  for(const entry of choices) entry.label.hidden = !entry.report.title.toLowerCase().includes(query)
+  const reports = choices.filter(entry=>entry.input.checked).map(entry=>entry.report)
+  const count = choices.filter(entry=>!entry.label.hidden).length
+  byId('companyHint').textContent = '找到 '+count+' 份报告 · 已选 '+reports.length+' 份（搜索保留已选）'
+  const root = byId('matrix')
+  const hint = byId('compareHint')
+  root.replaceChildren()
+  root.hidden = true
+  if(reports.length<2){
+    hint.textContent = '请至少勾选两份报告进行对比。'
+    return
+  }
+  const table = add(root,'table')
+  const head = add(add(table,'thead'),'tr')
+  add(head,'th','选股标准')
+  for(const report of reports){
+    const cell = add(head,'th',report.title)
+    const passed = [...report.items.values()].filter(item=>item.status==='通过').length
+    add(cell,'small','行情 '+report.date)
+    add(cell,'strong',passed+' / 16 项通过')
+  }
+  const body = add(table,'tbody')
+  const term = byId('metricQuery').value.trim().toLowerCase()
+  // 缺项不算未通过，也不参与通过结果的差异判断
+  for(let i=1;i<=16;i++){
+    const id = String(i).padStart(2,'0')
+    const items = reports.map(report=>report.items.get(id))
+    const available = items.filter(Boolean)
+    const differs = new Set(available.map(item=>item.status)).size>1
+    if(byId('different').checked && !differs) continue
+    if(term && !available.some(item=>[id,item.name,item.value,item.lines[0]].join(' ').toLowerCase().includes(term))) continue
+    const row = add(body,'tr')
+    const title = add(row,'th',id+' '+(available[0]?.name ?? '暂无数据'))
+    title.scope = 'row'
+    if(differs) add(title,'small','通过结果不同','miss')
+    for(const item of items){
+      const cell = add(row,'td')
+      if(!item){ cell.textContent = '未披露'; continue }
+      const detail = add(cell,'details')
+      const summary = add(detail,'summary')
+      add(summary,'span',item.status,item.status==='通过'?'ok':'miss')
+      summary.append(item.value ?? '查看核算')
+      for(const line of item.lines) add(detail,'p',line)
+    }
+  }
+  root.hidden = !body.rows.length
+  hint.textContent = root.hidden?'没有匹配的指标，请调整筛选条件。':'显示 '+body.rows.length+' / 16 项'
+}
+// 批量勾选仅作用于搜索结果，清空操作覆盖所有已选项
+byId('pickAll').onclick = ()=>{
+  for(const entry of choices) if(!entry.label.hidden) entry.input.checked = true
+  compareReports()
+}
+byId('clearPicks').onclick = ()=>{
+  for(const entry of choices) entry.input.checked = false
+  compareReports()
+}
+byId('companyQuery').oninput = compareReports
+byId('metricQuery').oninput = compareReports
+byId('different').onchange = compareReports
 // 使用独立锚点切换栏目，保留原有日期链接
 function route() {
   const hash = location.hash.slice(1)
   // 指标深链接也激活学习中心，并清空可能隐藏目标的旧搜索
   const lessonLink = /^learn-\d+$/.test(hash)
-  const active = lessonLink?'learn':['rules','history','learn','finance'].includes(hash)?hash:'daily'
+  // 公司对比可直接分享链接，仍属于财务分析栏目
+  const comparing = hash==='compare'
+  const active = comparing?'finance':lessonLink?'learn':['rules','history','learn','finance'].includes(hash)?hash:'daily'
   if(active==='learn') byId('query').value = ''
   for(const link of document.querySelectorAll('.tabs a')){
     const selected = link.dataset.page===active
@@ -708,7 +853,16 @@ function route() {
     }
   }
   if(active==='history') loadHistory()
-  if(active==='finance' && !byId('analysis').children.length) finance()
+  if(active==='finance'){
+    for(const link of document.querySelectorAll('#finance .modes a')){
+      if(link.hash===location.hash) link.setAttribute('aria-current','page')
+      else link.removeAttribute('aria-current')
+    }
+    byId('period').hidden = byId('analysis').hidden = comparing
+    byId('comparison').hidden = !comparing
+    if(comparing) loadComparison()
+    else if(!byId('analysis').children.length) finance()
+  }
   if(active==='learn') loadLessons()
   if(active==='daily' && dates.length) show()
 }
