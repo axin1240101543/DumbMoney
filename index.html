@@ -76,6 +76,13 @@ td:first-child,th:first-child{position:sticky;left:0;background:#f7fafb}
 }
 #rules .panel,.lesson{padding:21px 24px}
 #rules .panel p{padding:8px 0 0}
+/* 标准正文里的可点击指标和当前定位的讲解 */
+#ruleText a{text-decoration:underline;text-underline-offset:4px;text-decoration-color:#70ada4}
+#ruleText a:hover,#ruleText a:focus-visible{background:#def3ed}
+#ruleText small{display:inline-block;margin-left:10px}
+.lesson:target{outline:2px solid #126e64;outline-offset:2px;background:#f4fffb}
+.lesson .back{display:none}
+.lesson:target .back{display:block;font-size:14px}
 h3{font-size:16px;color:#116d62;margin:18px 0 4px}
 .lessons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .lesson{margin:0;display:flex;flex-direction:column;gap:10px}
@@ -133,7 +140,7 @@ nav>a{margin-left:auto}
 <footer id="method"></footer>
 </section>
 <section id="rules" hidden>
-<div class="row"><h1>选股标准</h1><a href="#learn">看不懂指标？去学习中心 →</a></div>
+<div class="row"><div><h1>选股标准</h1><small>点击带下划线的指标，查看讲解和算例。</small></div><a href="#learn">学习中心 →</a></div>
 <div id="ruleText"></div>
 </section>
 <section id="learn" hidden>
@@ -299,6 +306,12 @@ async function loadLessons(){
     }
   }
   learn()
+  // 直接打开指标链接时，等异步加载和卡片渲染完成再定位
+  const target = byId(location.hash.slice(1))
+  if(target?.classList.contains('lesson')){
+    target.focus({preventScroll:true})
+    target.scrollIntoView({block:'center'})
+  }
 }
 // 按标题、标准编号、解释或示例过滤，保留每一篇的原文入口
 function learn(){
@@ -318,6 +331,9 @@ function learn(){
       groups.set(group,add(topics,'div','','lessons'))
     }
     const card = add(groups.get(group),'section','','lesson panel')
+    // 使用文件名前缀作为稳定锚点，搜索或分组变化不会改变编号
+    card.id = 'learn-'+file.split('-')[0]
+    card.tabIndex = -1
     const heading = add(card,'div','','lesson-title')
     add(heading,'h3',title)
     const link = add(heading,'a','TXT ↗')
@@ -328,6 +344,7 @@ function learn(){
     add(card,'p',meaning)
     add(card,'p',example,'example')
     add(card,'small',(/^\d/.test(step)?'步骤 '+step:step)+' · '+note)
+    add(card,'a','← 返回选股标准','back').href = '#rules'
     count++
   }
   byId('lessonCount').textContent = count+' 篇 · 所有算例均为虚构数据，步骤编号对应选股标准。'
@@ -367,6 +384,53 @@ function calculate(){
   }
 }
 byId('demoType').onchange = changeDemo
+// 正文用词对应学习中心的文件编号，编号与筛选步骤分别维护
+const indicatorIds = {
+  'ST':'01','滚动市盈率（PE-TTM）':'03','滚动市盈率':'03','市盈率':'03','市净率（PB）':'05',
+  '加权平均净资产收益率（ROE）':'07','5年ROE算术平均值':'08',
+  '营业收入':'09','归母净利润':'10','同比':'11','均高于3年前':'12',
+  '单季度':'13','扣除非经常性损益后的归母净利润':'14',
+  '经营现金流量净额':'15','经营现金流':'15','至少达到同期归母净利润的80%':'16',
+  '3年合计至少达到同期归母净利润合计的90%':'16',
+  '购建固定资产、无形资产和其他长期资产支付的现金':'17','简化自由现金流':'18',
+  '现金分红':'19','分红持续性':'20','至少覆盖归属该财年的全部已实施现金分红':'20',
+  '交易日':'21','复权收盘价':'22','较一年前下跌至少10%':'23',
+  '滚动市盈率分位':'24','复权收盘价区间位置':'25','一年区间位置':'25',
+  '最大回撤':'26','距一年高点的幅度':'27','20日':'28','60日均线':'29',
+  '竞争优势':'30','产品依赖':'30','行业周期':'31','全球主要指数':'32','跟踪指数':'32',
+  'ETF':'33','基金份额参考净值IOPV':'35','场内价格':'36','交易状态':'36','停牌':'36',
+  '参考溢价率':'37','溢价':'37','当日':'39','近20日':'40','60日涨跌':'41',
+  '计价货币':'42','本币':'42'
+}
+// 优先识别完整术语，防止“市盈率”截断“市盈率分位”
+const indicatorPattern = new RegExp(Object.keys(indicatorIds).sort((a,b)=>b.length-a.length).join('|'),'g')
+// 记录跳转来源，返回时恢复到具体指标
+let ruleOrigin
+function indicatorLink(parent,text,id){
+  const link = add(parent,'a',text)
+  link.href = '#learn-'+id
+  link.onclick = ()=>{ ruleOrigin = link }
+}
+// 保留原文和标点，补充可独立查阅的公式组成项
+function ruleParagraph(section,line){
+  const paragraph = add(section,'p')
+  let start = 0
+  for(const match of line.matchAll(indicatorPattern)){
+    paragraph.append(line.slice(start,match.index))
+    indicatorLink(paragraph,match[0],indicatorIds[match[0]])
+    start = match.index+match[0].length
+  }
+  paragraph.append(line.slice(start))
+  if(line.startsWith('02.')) indicatorLink(add(paragraph,'small'),'每股收益','02')
+  if(line.startsWith('03.')){
+    indicatorLink(add(paragraph,'small'),'每股净资产','04')
+    indicatorLink(add(paragraph,'small'),'PB ÷ PE','06')
+  }
+  if(line.includes('IOPV')){
+    indicatorLink(add(paragraph,'small'),'单位净值 NAV','34')
+    indicatorLink(add(paragraph,'small'),'折价率','38')
+  }
+}
 // 与归档文件共用同一份标准，按章节展示
 async function rules() {
   const root = byId('ruleText')
@@ -382,7 +446,8 @@ async function rules() {
       if(/^[一二三四五六七八九十]+、/.test(line)){
         section = add(root,'section','','panel')
         add(section,'h2',line)
-      } else add(section,line.length<12?'h3':'p',line)
+        } else if(line.length<12) add(section,'h3',line)
+        else ruleParagraph(section,line)
     }
   } catch {
     root.textContent = '标准加载失败，请重新打开此页。'
@@ -451,18 +516,28 @@ byId('sortChange').onclick = ()=>{
 // 使用独立锚点切换栏目，保留原有日期链接
 function route() {
   const hash = location.hash.slice(1)
-  const active = ['rules','history','learn'].includes(hash)?hash:'daily'
+  // 指标深链接也激活学习中心，并清空可能隐藏目标的旧搜索
+  const lessonLink = /^learn-\d+$/.test(hash)
+  const active = lessonLink?'learn':['rules','history','learn'].includes(hash)?hash:'daily'
+  if(lessonLink) byId('query').value = ''
   for(const link of document.querySelectorAll('.tabs a')){
     const selected = link.dataset.page===active
     byId(link.dataset.page).hidden = !selected
     if(selected) link.setAttribute('aria-current','page')
     else link.removeAttribute('aria-current')
   }
-  if(active==='rules') rules()
+  window.scrollTo(0,0)
+  if(active==='rules'){
+    rules()
+    if(ruleOrigin){
+      ruleOrigin.focus({preventScroll:true})
+      ruleOrigin.scrollIntoView({block:'center'})
+      ruleOrigin = null
+    }
+  }
   if(active==='history') loadHistory()
   if(active==='learn') loadLessons()
   if(active==='daily' && dates.length) show()
-  window.scrollTo(0,0)
 }
 byId('query').oninput = learn
 byId('price').oninput = calculate
