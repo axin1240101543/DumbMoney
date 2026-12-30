@@ -167,18 +167,20 @@ nav>a{margin-left:auto}
 <footer class="row"><span>按北京时间归档 · 历史观察记录仅供研究</span><a id="raw" hidden>查看原文 ↗</a></footer>
 </section>
 <section id="history" hidden>
-<div class="row"><div><h1>历史涨跌 · 仅统计明确推荐</h1><small id="snapshot"></small></div>
+<div class="row"><div><h1>历史涨跌</h1><small id="snapshot"></small></div>
 <a href="./历史涨跌.txt" target="_blank" rel="noopener">查看 TXT 原文 ↗</a></div>
 <div class="panel">
 <div class="head">
 <div id="stats" aria-live="polite">正在加载…</div>
 <div class="tools">
+<!-- 入选类型与证券类型独立筛选。 -->
+<select id="entry" aria-label="入选类型"><option value="">全部入选类型</option><option>明确推荐</option><option>仅供观察</option><option>量化初筛通过</option></select>
 <select id="kind" aria-label="筛选类型"><option value="">全部类型</option><option>A股</option><option>ETF</option><option>境内ETF</option><option>境外ETF</option></select>
 <select id="direction" aria-label="涨跌排序"><option value="desc">涨幅从高到低</option><option value="asc">跌幅从大到小</option></select>
 <input id="symbol" type="search" aria-label="搜索证券" placeholder="搜索名称或代码">
 </div></div>
 <div class="scroll"><table>
-<thead><tr><th>名称 / 代码</th><th class="num" aria-sort="descending"><button id="sortChange">累计涨跌 ↓</button></th><th>首次推荐 ↗</th><th>推荐依据</th><th>基准行情日</th><th class="num">基准价</th><th class="num">最新价</th><th>币种</th><th>行情时间</th></tr></thead>
+<thead><tr><th>名称 / 代码</th><th class="num" aria-sort="descending"><button id="sortChange">累计涨跌 ↓</button></th><th>入选类型</th><th>首次入选 ↗</th><th>基准行情日</th><th class="num">基准价</th><th class="num">最新价</th><th>币种</th><th>行情时间</th><th>入选依据</th></tr></thead>
 <tbody id="ranking"></tbody></table></div>
 <p id="nothing" hidden>没有匹配的记录</p>
 </div>
@@ -574,10 +576,12 @@ async function rules() {
 let records = []
 // 先筛选再排序，涨跌列按数值排序，点击日期回到首份报告
 function rank() {
+  // 按首次入选时的类型筛选，留空展示全部。
+  const entry = byId('entry').value
   const type = byId('kind').value
   const key = byId('symbol').value.trim().toLowerCase()
   const descending = byId('direction').value==='desc'
-  const rows = records.filter(r=>r[2].endsWith(type) && (r[0]+r[1]).toLowerCase().includes(key))
+  const rows = records.filter(r=>(entry ? r[10]===entry : true) && r[2].endsWith(type) && (r[0]+r[1]).toLowerCase().includes(key))
   rows.sort((a,b)=>(parseFloat(b[9])-parseFloat(a[9]))*(descending?1:-1))
   const button = byId('sortChange')
   button.textContent = '累计涨跌 '+(descending?'↓':'↑')
@@ -585,7 +589,7 @@ function rank() {
   const body = byId('ranking')
   body.replaceChildren()
   let up = 0, down = 0
-  for(const [code,name,kind,date,baseDate,base,time,price,currency,change,reason] of rows){
+  for(const [code,name,kind,date,baseDate,base,time,price,currency,change,category,reason] of rows){
     const row = add(body,'tr')
     const cell = add(row,'td',name)
     add(cell,'small',code+' · '+kind)
@@ -593,14 +597,15 @@ function rank() {
     if(value>0) up++
     if(value<0) down++
     add(row,'td',(value>0?'+':'')+change,'num '+(value>0?'up':value<0?'down':''))
+    // 类型与依据均来自首次入选当期的记录。
+    add(row,'td',category)
     add(add(row,'td'),'a',label(date)).href='#'+date
-    // 展示该期日报中明确选择这只证券的依据。
-    add(row,'td',reason)
     add(row,'td',baseDate)
     add(row,'td',base,'num')
     add(row,'td',price,'num')
     add(row,'td',currency)
     add(row,'td',time)
+    add(row,'td',reason)
   }
   // 统计跟随分类和搜索更新
   const stats = byId('stats')
@@ -619,16 +624,16 @@ async function loadHistory() {
     if(start<0) throw Error('缺少表头')
     byId('snapshot').textContent = lines[0].split('·').pop()+' · '+lines[1]
     byId('method').textContent = lines.slice(2,start).join(' ')
-    // 只统计附有推荐依据的记录，避免旧快照中的观察项混入排名。
-    if(!lines[start].endsWith(" | 推荐依据")) throw Error("缺少推荐依据列")
-    records = lines.slice(start+1).filter(Boolean).map(cells).filter(row=>row[10]?.trim())
+    // 只统计有入选分类和依据的记录。
+    if(!lines[start].endsWith(' | 入选类型 | 入选依据')) throw Error('缺少入选信息')
+    records = lines.slice(start+1).filter(Boolean).map(cells).filter(row=>row[10] && row[11])
     rank()
   } catch {
     byId('stats').textContent = '加载失败，请刷新重试'
   }
 }
 // 分类、搜索、下拉框及表头共用同一排序逻辑
-byId('kind').onchange = byId('direction').onchange = byId('symbol').oninput = rank
+byId('entry').onchange = byId('kind').onchange = byId('direction').onchange = byId('symbol').oninput = rank
 byId('sortChange').onclick = ()=>{
   const order = byId('direction')
   order.value = order.value==='desc'?'asc':'desc'
