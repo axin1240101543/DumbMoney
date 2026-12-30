@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DumbMoney · 选股日报</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f8;color:#162d38;font:15px/1.7 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main,nav{width:min(1160px,92%);margin:auto}
+header{background:white;border-bottom:1px solid #dde5e9}
+nav,.row,.tools,.head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav{height:70px;gap:20px}
+b{font-size:21px;letter-spacing:-.8px}
+svg{vertical-align:middle;margin-right:10px}
+a{color:#156c63;text-decoration:none;font-weight:550}
+a:hover{text-decoration:underline}
+nav a:first-of-type,.push{margin-left:auto}
+.row,.head{justify-content:space-between}
+.row{margin:32px 0 20px}
+h1,h2,p{margin:0}
+h1{font-size:30px;letter-spacing:1px}
+h2{font-size:19px}
+small,footer{color:#617580;font-size:13px}
+button,select,input{border:1px solid #d3dfe4;border-radius:8px;background:white;padding:0 12px;height:39px;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+input{cursor:text;width:190px}
+button:hover:not(:disabled),select:hover{border-color:#158378;color:#156c63}
+button:disabled{opacity:.45;cursor:default}
+#latest{background:#126e64;color:white;border-color:#126e64}
+.tools{gap:7px}
+article{border-radius:16px;padding:26px 30px;background:#12343e;color:#f0f8fa;position:relative;overflow:hidden}
+article:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 100% 0,#217a713d,transparent 65%);pointer-events:none}
+article h2{color:#82e4ca;font-size:14px;letter-spacing:1px;margin-bottom:13px}
+article p{line-height:1.85;margin-top:9px;color:#dfecf0}
+article p:first-of-type{color:white;font-size:18px;font-weight:550;margin:0}
+.panel{background:#fff;border:1px solid #e1e7ea;border-radius:14px;margin-top:20px;overflow:hidden}
+.head{padding:18px 22px}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap;text-align:left}
+th,td{padding:12px 15px;border-top:1px solid #e8edef}
+th{background:#f7f9fa;color:#546c78;font-weight:550;font-size:13px}
+td:last-child{white-space:normal;min-width:195px}
+td:first-child{font-weight:600}
+tr:hover td{background:#f1faf7}
+.num{text-align:right}
+.pass{color:#087662;font-weight:600}
+.panel p{padding:0 22px 16px}
+footer{padding:22px 0 42px}
+#meta{display:block}
+[hidden]{display:none!important}
+@media(max-width:650px){
+nav{height:60px;gap:12px;font-size:13px}b{font-size:17px}h1{font-size:25px}
+.row{margin-top:20px}.tools{width:100%}select{flex:1;min-width:0}
+button,select{padding:0 8px}article{padding:20px}article p:first-of-type{font-size:16px}
+.head{padding:14px}input{width:145px}th,td{padding:10px}
+td:first-child,th:first-child{position:sticky;left:0;background:#f7fafb}
+}
+</style>
+</head>
+<body>
+<header><nav><b><svg width="29" height="29" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#136f65"/><path stroke="#9fe8ce" stroke-width="4" d="M8 24V14m8 10V8m8 16V11"/></svg>DumbMoney</b>
+<a href="./选股标准.txt" target="_blank" rel="noopener">选股标准 ↗</a>
+<a href="https://github.com/axin1240101543/DumbMoney">GitHub ↗</a></nav></header>
+<main>
+<div class="row"><div><h1 id="title">选股日报</h1><small id="meta"></small></div>
+<div class="tools"><button id="older">上一期</button><select id="date" aria-label="按报告日期筛选"></select><button id="newer">下一期</button><button id="latest">最新一期</button></div></div>
+<div id="report" aria-live="polite">正在加载历史记录…</div>
+<footer class="row"><span>按北京时间归档 · 历史观察记录仅供研究</span><a id="raw" hidden>查看原文 ↗</a></footer>
+</main>
+<script>
+// 页面控件、可选报告日期和当前请求序号
+const byId = id => document.getElementById(id)
+const dateBox = byId('date'), report = byId('report')
+let dates = [], sequence = 0
+// 北京日期用于区分今日报告与最近一期
+const today = new Date(Date.now()+28800000).toISOString().slice(0,10).replaceAll('-','')
+// 将文件名日期转成易读的日期
+function label(d) {
+  return d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6)
+}
+// 只以纯文本显示档案中的内容
+function add(parent,tag,value='',style='') {
+  const el = document.createElement(tag)
+  el.textContent = value
+  el.className = style
+  parent.append(el)
+  return el
+}
+// 兼容带首尾竖线的旧表和新版量化表
+function cells(line) {
+  return line.replace(/^\||\|$/g,'').split('|').map(v=>v.trim())
+}
+// 逐表建立搜索框，过滤时保留原始行序及数据精度
+function table(lines,caption) {
+  const box = add(report,'section','','panel')
+  const top = add(box,'div','','head')
+  const heading = add(top,'h2')
+  const search = add(top,'input')
+  search.type = 'search'
+  search.placeholder = '搜索名称或代码'
+  search.ariaLabel = caption+'关键词'
+  const grid = add(add(box,'div','','scroll'),'table')
+  const head = add(add(grid,'thead'),'tr')
+  const columns = cells(lines[0])
+  const numeric = columns.map(s=>/收盘|PE|%|市盈率/.test(s))
+  columns.forEach((s,i)=>add(head,'th',s,numeric[i]?'num':''))
+  const body = add(grid,'tbody')
+  for(const line of lines.slice(1)) {
+    if (/^[| :\-]+$/.test(line)) continue
+    const row = add(body,'tr')
+    cells(line).forEach((s,i)=>add(row,'td',s,numeric[i]?'num':s.includes('通过全部')?'pass':''))
+  }
+  // 实时显示匹配条数，支持清空搜索恢复
+  search.oninput = ()=>{
+    let count = 0
+    for(const row of body.rows) {
+      row.hidden = !row.textContent.toLowerCase().includes(search.value.trim().toLowerCase())
+      if(!row.hidden) count++
+    }
+    heading.textContent = caption+' · '+count+' 只'
+    empty.hidden = count>0
+  }
+  const empty = add(box,'p','没有匹配的记录')
+  search.oninput()
+}
+// 按行识别正文、表格和同日多轮筛选标题
+function render(text,d) {
+  const lines = text.trim().split(/\r?\n/).map(l=>l.trim()).filter(Boolean)
+  const type = lines[0]?.startsWith(d) ? lines.shift().slice(8).trim() : '选股观察'
+  report.replaceChildren()
+  const summary = add(report,'article')
+  add(summary,'h2',label(d)+'　/　'+type)
+  let caption = '观察名单'
+  for(let i=0;i<lines.length;) {
+    const line = lines[i]
+    if(line.includes('|') && lines[i+1]?.includes('|')) {
+      const start = i
+      while(i<lines.length && lines[i].includes('|')) i++
+      table(lines.slice(start,i),caption)
+    } else {
+      if(line.startsWith('晚间全市场')) caption = line
+      else {
+        if(line.startsWith('全市场复筛')) caption = '全市场复筛'
+        add(summary,'p',line)
+      }
+      i++
+    }
+  }
+}
+// 使用日期锚点，支持浏览器返回及直接分享某日链接
+function choose(d) {
+  if(location.hash === '#'+d) show()
+  else location.hash = d
+}
+// 读取静态文件，出错时避免显示其他日期的数据
+async function read(path) {
+  const res = await fetch(path,{cache:'no-cache'})
+  if(!res.ok) throw Error('读取失败')
+  return res.text()
+}
+// 快速切换日期时丢弃过期请求
+async function show() {
+  const token = ++sequence
+  const d = dates.includes(location.hash.slice(1)) ? location.hash.slice(1) : dates[0]
+  const i = dates.indexOf(d)
+  dateBox.value = d
+  byId('title').textContent = d===today?'今日选股':i===0?'最新选股':'历史选股'
+  byId('meta').textContent = '共 '+dates.length+' 期报告'+(i===0 && d!==today?' · 今日暂无新报告':'')
+  byId('older').disabled = i===dates.length-1
+  byId('newer').disabled = i===0
+  const path = './选股/'+d.slice(0,4)+'/'+d.slice(4,6)+'/'+d+'.txt'
+  byId('raw').hidden = true
+  report.textContent = '正在加载…'
+  try {
+    const text = await read(path)
+    if(token!==sequence) return
+    render(text,d)
+    byId('raw').href = path
+    byId('raw').hidden = false
+  } catch {
+    if(token===sequence) report.textContent = '报告读取失败，请刷新重试。'
+  }
+}
+// 优先使用部署生成的索引，本地静态服务器可使用README中的日期
+async function init() {
+  try {
+    dates = (await read('./dates.txt')).trim().split(/\s+/).filter(d=>/^\d{8}$/.test(d))
+  } catch {
+    dates = [...(await read('./README.md')).matchAll(/\[(\d{8}) /g)].map(m=>m[1]).sort().reverse()
+  }
+  if(!dates.length) throw Error('没有记录')
+  for(const d of dates) dateBox.add(new Option(label(d),d))
+  dateBox.onchange = ()=>choose(dateBox.value)
+  byId('older').onclick = ()=>choose(dates[dateBox.selectedIndex+1])
+  byId('newer').onclick = ()=>choose(dates[dateBox.selectedIndex-1])
+  byId('latest').onclick = ()=>choose(dates[0])
+  window.onhashchange = show
+  await show()
+}
+init().catch(()=>{ report.textContent='日期索引加载失败，请刷新重试。' })
+</script>
+</body>
+</html>

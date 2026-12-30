@@ -1,0 +1,44 @@
+name: 发布选股日报
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      # 仅发布页面、筛选标准和符合日期目录规则的日报
+      - name: 生成报告索引
+        run: |
+          mkdir site
+          cp index.html 选股标准.txt site/
+          find 选股 -type f -name '*.txt' | LC_ALL=C sort -r | while read -r file; do
+            if [[ "$file" =~ ^选股/([0-9]{4})/([0-9]{2})/([0-9]{8})\.txt$ ]]; then
+              date="${BASH_REMATCH[3]}"
+              test "$file" = "选股/${date:0:4}/${date:4:2}/$date.txt" || exit 1
+              test -s "$file" || exit 1
+              cp --parents "$file" site/
+              echo "$date"
+            fi
+          done > site/dates.txt
+          test -s site/dates.txt
+        shell: bash
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
