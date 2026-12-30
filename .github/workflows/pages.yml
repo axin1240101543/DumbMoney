@@ -21,10 +21,13 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
-      # 仅发布页面、筛选标准和符合日期目录规则的日报
+      # 生成学习中心索引，同时保留每个指标的原文
+      - name: 整理学习中心
+        run: node .github/lessons.cjs
       - name: 生成报告索引
         run: |
-          mkdir site
+          mkdir -p site/学习中心
+          cp 学习中心/*.txt site/学习中心/
           cp index.html 选股标准.txt 历史涨跌.txt site/
           find 选股 -type f -name '*.txt' | LC_ALL=C sort -r | while read -r file; do
             if [[ "$file" =~ ^选股/([0-9]{4})/([0-9]{2})/([0-9]{8})\.txt$ ]]; then

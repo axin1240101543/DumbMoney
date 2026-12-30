@@ -80,6 +80,9 @@ h3{font-size:16px;color:#116d62;margin:18px 0 4px}
 .lessons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .lesson{margin:0;display:flex;flex-direction:column;gap:10px}
 .lesson h3{margin:0;font-size:17px}
+.lesson-title,#demo h2{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.lesson-title a{font-size:13px}
+#demo select{color:#163d45;max-width:100%}
 .lesson p{padding:0;color:#425765}
 .lesson .example{margin-top:auto;padding:12px 14px;background:#eff7f5;border-radius:9px;color:#20594f}
 #topics h2{margin:26px 0 12px}
@@ -134,11 +137,15 @@ nav>a{margin-left:auto}
 <div id="ruleText"></div>
 </section>
 <section id="learn" hidden>
-<div class="row"><div><h1>学习中心</h1><small>所有算例均为虚构数据，步骤编号对应选股标准。</small></div>
+<div class="row"><div><h1>学习中心</h1><small id="lessonCount"></small></div>
 <input type="search" id="query" placeholder="搜索指标，如 PE、回撤、溢价" aria-label="搜索学习内容"></div>
 <article id="demo">
-<h2>动手算一算 · 股价变化会影响什么？</h2>
-<label for="price">假设一年最低 10 元、最高 30 元，每股盈利 2 元。拖动股价试试看。</label>
+<h2>动手算一算<select id="demoType" aria-label="切换互动算例">
+<option value="pe">市盈率与区间位置</option>
+<option value="draw">最大回撤与距高点跌幅</option>
+<option value="premium">ETF 折价与溢价</option>
+</select></h2>
+<label for="price" id="question"></label>
 <input type="range" id="price" min="10" max="30" step="0.5" value="15">
 <output id="metrics" for="price"></output>
 </article>
@@ -279,71 +286,87 @@ async function init() {
   byId('latest').onclick = ()=>choose(dates[0])
   if(!byId('daily').hidden) await show()
 }
-// 每个分组下依次记录指标名称、通俗解释和算例
-const lessons = `企业质量与估值
-01 · ST 与退市风险|简称里的 ST、*ST 或“退”提示特殊风险或退市整理状态。本版先排除这些股票。|两家公司都只卖 5 元，其中一家简称带 *ST，就不进入后续筛选。
-02 · 滚动市盈率 PE-TTM|用股价除以最近四个季度的每股收益，看看市场给每元盈利标了多少价。本版要求大于 0 且不超过 25 倍。|股价 20 元，过去四季每股共赚 2 元，PE 为 10 倍。利润会变，不能据此推断十年就能回本。
-03 · 市净率 PB 与净资产|资产减掉负债，剩下的是净资产。股价除以每股净资产，就是 PB。|每股净资产 10 元，市场价 20 元，PB 为 2 倍。账面资产的实际变现价格可能更低。
-03 · PB 除以 PE|粗略看每元账面净资产能带来多少盈利。本版要求至少 15%。它用的是当前账面值，和加权 ROE 口径不同。|PB 为 2 倍，PE 为 10 倍，2 ÷ 10 = 20%，通过这一步。
-04 · 加权平均净资产收益率 ROE|看公司使用股东的钱赚钱的效率。年中增加的资金按实际使用时间计入，分母采用加权平均归母净资产。|归母净利润 15 万，平均归母净资产 100 万，ROE 为 15%。五年分别为 12%、14%、15%、16%、18%，平均为 15%。还要逐年检查盈利和 ROE 都为正。
-05 · 营业收入与归母净利润|营业收入是卖货、提供服务等取得的收入。扣掉成本费用和税等得到净利润，再扣掉属于子公司其他股东的部分，得到归母净利润。|集团卖货收入 100 万，净赚 12 万，其中 2 万归子公司其他股东，归母净利润为 10 万。
-05、06 · 同比与三年增长|同比用今年和去年相同时间段比较。累计营收和归母利润都要同比不下降。还要比较相隔三年的两个完整财年。|前三季收入从 80 万增到 88 万，同比增长 10%。若全年收入从三年前的 100 万增至 120 万，但归母利润从 10 万降到 9 万，第 6 步仍不通过。
-现金流与分红
-07、08 · 经营现金流量净额|日常经营实际收到的钱减去付出的钱。先记账后收款时，利润可能比到手的现金多。近三年每年和最新累计期间都要为正。|卖出 10 万元商品，只收回 6 万，经营付现 5 万，当期经营净现金流只有 1 万。银行等金融企业要结合业务另看。
-07、13 · 现金对利润的覆盖率|用经营现金流量净额除以归母净利润。三年先分别加总再相除，最新累计期间单独计算。|三年收现净额合计 27 万，归母利润合计 30 万，覆盖率 90%。今年前三季为 8 万 ÷ 10 万 = 80%，两项都刚好达标。
-13 · 简化自由现金流与资本开支|从经营现金流量净额中减去购建机器、厂房、软件等长期资产支付的现金，看看还有多少余量。|经营净流入 12 万，购置设备花 9 万，剩下 3 万，符合大于 0 的要求。还要考虑还债等其他资金需求。
-14 · 单季度与累计业绩|累计看年初到报告期末，单季度只看最近三个月。最新单季营收、归母和扣非净利润都要同比不降。|今年前三季收入 90 万，上半年 65 万，第三季为 25 万。去年第三季为 30 万，单季同比下降约 16.7%。
-14 · 扣非净利润|从归母净利润中扣除非经常性损益，帮助判断日常经营的盈利能力。|归母赚了 12 万，其中一次性卖厂房带来归属母公司的税后收益 5 万。假设没有其他调整，扣非后为 7 万。
-16 · 现金分红与分红覆盖倍数|看实际派了多少钱，再用同一财年的简化自由现金流除以派息总额。要求已派现金且覆盖至少 1 倍。|每 10 股派 2 元，参与分红的有 100 万股，合计派 20 万元。自由现金流 30 万元，覆盖 1.5 倍。仅公布预案还不算已派发。
-价格、趋势与风险
-09、10 · 收盘价与交易日样本|收盘价用来比较完整交易日。周末和休市日不计入交易日，历史太短时难以比较长期位置。|本版近一年至少要有 230 天数据，约五年需至少 1,180 天且覆盖起始期。只有 200 天记录的新股样本不足。
-09 · 复权与一年涨跌幅|复权把分红、送转造成的价格跳变调整到可比口径。用期末复权价除以期初复权价，再减 1。|一股拆成两股，股价从 20 变成 10 元，总值未变。若同口径价格从 20 跌到 17 元，跌幅 15%，符合本版至少跌 10% 的条件。
-11 · 五年 PE 分位|只看市盈率为正的交易日，数一数其中有多少天的 PE 小于或等于现在。比例越低，说明相对自身历史估值越低。|假设 1,200 个有效日里有 240 天不高于今天，分位为 20%，低于 30% 上限。盈利见顶也可能让 PE 很低。
-12 · 一年价格区间位置|把一年最低复权收盘价当作起点，最高价当作终点。用当前价与最低价的差，除以最高与最低的差。|最低 10 元、最高 30 元、当前 15 元，位置为 5 ÷ 20 = 25%。这不代表跌了 25%。最高最低相同时无法计算。
-15 · 最大回撤与距高点跌幅|最大回撤看先涨到高点后，最深跌过多少。距高点跌幅只比较当前价格和这一年最高价。|先到 100 元，跌至 60 元，又回到 90 元。最大回撤为 40%，超过 30% 上限。现在距高点只低 10%。
-趋势 · 20日与60日均线 MA|分别把最近 20 个和 60 个交易日的收盘价取平均。用它们看近期走势，不能单凭站上均线决定买入。|20 天价格合计 200 元，MA20 为 10 元。60 天合计 660 元，MA60 为 11 元。现价 10.5 元，在两条均线之间。
-复核 · 竞争优势与行业风险|量化通过后还要看竞争对手、行业周期、产品依赖、重大公告和分红能否持续。|一家企业八成收入来自同一款产品。即使过去盈利稳定，新竞争者进入或审批受阻，也可能改变未来利润和分红。
-指数与 ETF
-指数、ETF 与跟踪标的|指数记录一组证券的整体表现。ETF 是能在交易所买卖的基金，跟踪指数的 ETF 尽量贴近对应指数的表现。|两只 ETF 都跟踪纳斯达克 100，分别买一半，底层股票仍高度重合。费用和汇率也会影响回报。
-当日、20日与60日涨跌幅|用最新收盘价与相应交易日前的收盘价比较。海外市场按当地日期和计价货币记录，价格涨跌未计入分红。|现价 110，昨天为 100，20 日前为 125，60 日前为 110。对应涨跌为 +10%、−12%、0%。
-计价货币与汇率|海外资产用当地货币报价。换成人民币看收益，还要考虑汇率变化。|资产一直值 100 美元，每美元从 7 元变成 6.8 元，折算后从 700 元降到 680 元。
-基金净值、IOPV 与场内价格|单位净值是每份基金对应的净资产。IOPV 是盘中参考净值，场内价格是买卖双方成交的价格。跨境市场交易时间可能不同。|基金昨晚净值 1 元，今天盘中 IOPV 为 1.02 元，交易价格 1.05 元。比较盘中溢价要用同一时点的 1.02 元。
-折价、溢价与停牌|场内价除以同期 IOPV 再减 1。正值为溢价，负值为折价。没有同期数据就留空，停牌时昨收仅供估值。|IOPV 为 1 元时，成交价 1.10 元代表溢价 10%。如果净值不动、价格回到 1 元，买入者损失约 9.09%。成交价 0.97 元则折价 3%。`
-// 即时筛选指标，并隐藏没有匹配项的分组
-function learn() {
+// 缓存由学习中心 TXT 生成的索引，首次打开时才请求
+let lessons = []
+async function loadLessons(){
+  if(!lessons.length){
+    byId('topics').textContent = '正在加载指标…'
+    try {
+      lessons = JSON.parse(await read('./lessons.json'))
+    } catch {
+      byId('topics').textContent = '指标加载失败，请重新打开学习中心。'
+      return
+    }
+  }
+  learn()
+}
+// 按标题、标准编号、解释或示例过滤，保留每一篇的原文入口
+function learn(){
+  if(!lessons.length) return
   const keyword = byId('query').value.trim().toLowerCase()
   const topics = byId('topics')
   topics.replaceChildren()
   byId('demo').hidden = Boolean(keyword)
-  let group, grid
-  for(const line of lessons.split('\n')){
-    const [name,meaning,example] = line.split('|')
-    if(!meaning){
-      group = name
-      grid = null
-      continue
-    }
-    if(!(group+line).toLowerCase().includes(keyword)) continue
-    if(!grid){
+  const groups = new Map()
+  let count = 0
+  for(const item of lessons){
+    const {file,title,category,meaning,example,note} = item
+    if(![title,category,meaning,example,note].join(' ').toLowerCase().includes(keyword)) continue
+    const [group,step] = category.split(' · ')
+    if(!groups.has(group)){
       add(topics,'h2',group)
-      grid = add(topics,'div','','lessons')
+      groups.set(group,add(topics,'div','','lessons'))
     }
-    const card = add(grid,'section','','lesson panel')
-    add(card,'h3',name)
+    const card = add(groups.get(group),'section','','lesson panel')
+    const heading = add(card,'div','','lesson-title')
+    add(heading,'h3',title)
+    const link = add(heading,'a','TXT ↗')
+    link.href = './学习中心/'+encodeURIComponent(file)
+    link.target = '_blank'
+    link.rel = 'noopener'
+    link.setAttribute('aria-label','打开'+title+'原文')
     add(card,'p',meaning)
     add(card,'p',example,'example')
+    add(card,'small',(/^\d/.test(step)?'步骤 '+step:step)+' · '+note)
+    count++
   }
-  byId('noMatch').hidden = Boolean(topics.childElementCount)
+  byId('lessonCount').textContent = count+' 篇 · 所有算例均为虚构数据，步骤编号对应选股标准。'
+  byId('noMatch').hidden = count>0
 }
-// 用固定的每股收益和高低价展示两个指标如何变化
-function calculate() {
+// 三个算例共享滑块，依次设置最低值、最高值、步长、初始值和题目
+const demos = [
+  [10,30,0.5,15,'一年最低 10 元、最高 30 元，每股盈利 2 元。拖动股价，看估值和位置如何变化。'],
+  [60,100,1,90,'股价从 100 元跌到 60 元，随后回升。拖动当前价，看看最大回撤会不会变小。'],
+  [0.8,1.2,0.01,1.1,'假设 ETF 的盘中参考净值始终为 1 元。拖动买入价，看看市价回到 1 元时会赚还是亏。']
+]
+// 切换题目时重设价格范围和默认值
+function changeDemo(){
+  const [min,max,step,value,text] = demos[byId('demoType').selectedIndex]
+  Object.assign(byId('price'),{min,max,step,value})
+  byId('question').textContent = text
+  calculate()
+}
+// 根据当前演示更新数值和计算过程
+function calculate(){
   const price = +byId('price').value
   const metrics = byId('metrics')
   metrics.replaceChildren()
-  add(metrics,'span','股价 '+price+' 元')
-  add(metrics,'span','市盈率 '+price/2+' 倍')
-  add(metrics,'span','区间位置 '+(price-10)*5+'%')
+  add(metrics,'span','价格 '+price.toFixed(2)+' 元')
+  switch(byId('demoType').value){
+    case 'pe':
+      add(metrics,'span','市盈率 '+price/2+' 倍')
+      add(metrics,'span','区间位置 '+(price-10)*5+'%')
+      break
+    case 'draw':
+      add(metrics,'span','距高点下跌 '+(100-price)+'%')
+      add(metrics,'span','最大回撤 40%')
+      break
+    case 'premium':
+      add(metrics,'span',price===1?'平价':(price>1?'溢价 ':'折价 ')+Math.abs(Math.round((price-1)*100))+'%')
+      add(metrics,'span','回到净值时收益率 '+((1/price-1)*100).toFixed(2)+'%')
+  }
 }
+byId('demoType').onchange = changeDemo
 // 与归档文件共用同一份标准，按章节展示
 async function rules() {
   const root = byId('ruleText')
@@ -437,13 +460,13 @@ function route() {
   }
   if(active==='rules') rules()
   if(active==='history') loadHistory()
-  if(active==='learn') learn()
+  if(active==='learn') loadLessons()
   if(active==='daily' && dates.length) show()
   window.scrollTo(0,0)
 }
 byId('query').oninput = learn
 byId('price').oninput = calculate
-calculate()
+changeDemo()
 window.onhashchange = route
 route()
 init().catch(()=>{ report.textContent='日期索引加载失败，请刷新重试。' })
