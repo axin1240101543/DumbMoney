@@ -46,7 +46,7 @@ jobs:
           node .github/test-research.cjs
           node --check research.js
           node .github/check-tracking.cjs
-          # 复制分类档案；研究页沿用原数据地址，下载链接继续有效。
+          # 复制分类档案和研究页面读取的 JSON 数据。
           cp -r 选股 选股标准 财务分析 学习中心 历史涨跌 site/
           cp index.html tracking.js models.js research.js site/
           cp 数据/公司.json site/companies.json

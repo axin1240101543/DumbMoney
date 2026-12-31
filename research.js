@@ -7,17 +7,13 @@ async function openResearch(page){
   const num = v=>Number.isFinite(v)?v.toFixed(2):'—'
   const pct = v=>Number.isFinite(v)?num(v*100)+'%':'—'
   const money = v=>Number.isFinite(v)?num(v)+' 元':'—'
-  // 标题和原始数据下载入口
-  function heading(title,note,link){
+  // 显示研究栏目标题和数据说明。
+  function heading(title,note){
     root.replaceChildren()
     const row = add(root,'div','','row')
     const titleBox = add(row,'div')
     add(titleBox,'h1',title)
     add(titleBox,'small',note)
-    // 下载沿用原数据地址，点击直接保存文件。
-    const download = add(row,'a','下载 JSON 数据')
-    download.href = link
-    download.download = ''
   }
   // 生成带文字标签的选项
   function select(parent,title,options){
@@ -89,7 +85,7 @@ async function openResearch(page){
   }
   // 回测以同一信号日为组合，避免不同持有天数的样本直接拼接
   function backtest(market,archive){
-    heading('策略回测','完整收盘截至 '+market.days.at(-1)+' · 次交易日开盘投入 · 期初等权持有','./market.json')
+    heading('策略回测','完整收盘截至 '+market.days.at(-1)+' · 次交易日开盘投入 · 期初等权持有')
     const groups = models.cohorts(market,archive)
     const controls = add(root,'div','','tools')
     const source = select(controls,'样本来源',[['年末模拟','旧规则 · 年末模拟'],['首次记录','历史日报 · A股首次记录'],['V2.0','V2.0 · 分池跟踪']])
@@ -104,10 +100,6 @@ async function openResearch(page){
     add(notes,'p','旧规则首日采用腾讯开盘到收盘比值，之后连乘东方财富每日涨跌幅。日报名单用腾讯前复权行情。沪深300为价格指数，510300按除息前收与派息调整。未计税费、滑点和停牌交易限制。')
     add(notes,'p','最大回撤含开盘本金，后续取每日收盘。上涨比例按正收益个股计，盈亏比为平均盈利除以平均亏损绝对值。满365天才显示年化及夏普，夏普按零无风险利率、242个交易日及日收益总体标准差计算。')
     add(notes,'p','已校验 '+archive.reports.length+' 期日报、'+archive.records.length+' 条首次记录、'+archive.finance.length+' 份财报。自动检查覆盖日期、字段、涨跌计算、分组阈值和重复记录，不能替代公告复核。')
-    // 保留研究快照下载，避免跳转到原始 JSON 页面。
-    const download = add(notes,'a','下载结构化档案')
-    download.href = './archive.json'
-    download.download = ''
     // 来源变化时只列出实际存档日期
     function options(){
       date.replaceChildren()
@@ -179,7 +171,7 @@ async function openResearch(page){
   }
   // 公司选择与情景估值。输入只供本页试算，不改动档案
   function valuation(data){
-    heading('估值中心',data.asOf+' 收盘 · '+data.period+' 财报期 · '+data.stocks.length+' 家复核样本','./values.json')
+    heading('估值中心',data.asOf+' 收盘 · '+data.period+' 财报期 · '+data.stocks.length+' 家复核样本')
     const toolbar = add(root,'div','','tools')
     const search = add(toolbar,'input')
     search.type = 'search'
