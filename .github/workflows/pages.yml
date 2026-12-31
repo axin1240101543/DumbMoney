@@ -39,19 +39,24 @@ jobs:
       - name: 校验并整理站点 JSON
         run: |
           # 在打包前校验分池、财务项目、估值和回测，不发布校验失败的数据。
-          node .github/lessons.cjs
-          node .github/indexes.cjs
-          node .github/check-daily.cjs
-          node .github/research.cjs
-          node .github/test-research.cjs
-          node --check research.js
-          node .github/check-tracking.cjs
+          node 学习中心/lessons.cjs
+          node 网站/indexes.cjs
+          node 选股/check-daily.cjs
+          node 研究工具/research.cjs
+          node 研究工具/test-research.cjs
+          node --check 研究工具/research.js
+          node 我的自选/check-tracking.cjs
           # 复制分类档案和研究页面读取的 JSON 数据。
-          cp -r 选股 选股标准 财务分析 学习中心 历史涨跌 site/
-          cp index.html tracking.js models.js research.js site/
-          cp 数据/公司.json site/companies.json
-          cp 数据/回测.json site/market.json
-          cp 数据/估值.json site/values.json
+          cp -r 选股标准 财务分析 历史涨跌 site/
+          # 仅发布按年归档的日报和课程内容，模板与校验脚本留在仓库。
+          cp -r 选股/[0-9][0-9][0-9][0-9] site/选股/
+          mkdir -p site/学习中心
+          cp 学习中心/*.json site/学习中心/
+          # 模块源码分目录保存，发布时沿用网站原有地址。
+          cp 网站/index.html 我的自选/tracking.js 研究工具/models.js 研究工具/research.js site/
+          cp 我的自选/公司.json site/companies.json
+          cp 策略回测/回测.json site/market.json
+          cp 估值中心/估值.json site/values.json
         shell: bash
       - uses: actions/upload-pages-artifact@v3
         with:

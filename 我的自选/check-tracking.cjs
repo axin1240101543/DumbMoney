@@ -1,9 +1,9 @@
 // 上线前核对行情截面、财报缺失值、估值口径和提醒边界
 const assert = require('node:assert/strict')
-const data = require('../数据/公司.json')
-const values = require('../数据/估值.json')
+const data = require('./公司.json')
+const values = require('../估值中心/估值.json')
 const archive = require('../site/archive.json')
-const tracking = require('../tracking.js')
+const tracking = require('./tracking.js')
 // 报告日期、股票主键及指标表必须一致
 const {stocks,periods,metrics,units,prior,asOf,signal} = data
 const byCode = new Map(stocks.map(s=>[s.code,s]))

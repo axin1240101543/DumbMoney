@@ -11,7 +11,8 @@ function write(dir,items){
   fs.mkdirSync('site/'+dir,{recursive:true})
   fs.writeFileSync('site/'+dir+'/index.json',JSON.stringify(items))
 }
-write('选股',files('选股',true).map(file=>file.slice(-13,-5)))
+// 日期索引只收录日报，避免把同目录的模板当作最新一期。
+write('选股',files('选股',true).filter(file=>file!=='日报模板.json').map(file=>file.slice(-13,-5)))
 write('财务分析',files('财务分析'))
 write('选股标准',files('选股标准').map(file=>{
   const rule = JSON.parse(fs.readFileSync('选股标准/'+file,'utf8'))

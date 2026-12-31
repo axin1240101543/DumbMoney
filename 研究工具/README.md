@@ -2,9 +2,9 @@
 
 [策略回测](https://axin1240101543.github.io/DumbMoney/#backtest) · [估值中心](https://axin1240101543.github.io/DumbMoney/#valuation) · [结构化档案](https://axin1240101543.github.io/DumbMoney/archive.json)
 
-日报、历史涨跌和财务分析分别保存在各自目录的 UTF-8 JSON 中。发布时由 `.github/research.cjs` 校验并生成 archive.json。reports 保存日期、标题、正文及旧表格或分池行，records 保存首次入选和历史行情，finance 保存按编号核对的财报条目。旧表不套用新版规则。分池行中 rank 和 position 是百分位和价格位置，drawdown 为负百分数，growth 与 quarter 为四季和单季扣非同比，nonnegative 为同比非负季度数。
+日报、历史涨跌和财务分析分别保存在各自目录的 UTF-8 JSON 中。发布时由 `研究工具/research.cjs` 校验并生成 archive.json。reports 保存日期、标题、正文及旧表格或分池行，records 保存首次入选和历史行情，finance 保存按编号核对的财报条目。旧表不套用新版规则。分池行中 rank 和 position 是百分位和价格位置，drawdown 为负百分数，growth 与 quarter 为四季和单季扣非同比，nonnegative 为同比非负季度数。
 
-## 回测.json
+## [回测.json](../策略回测/回测.json)
 
 数据截至 2026-12-30，来自研究底稿《验证-历史个股》《验证-历史分组》及[腾讯证券](https://gu.qq.com/sh000300)、[东方财富估值](https://data.eastmoney.com/gzfx/)逐日数据。金额为人民币，日期为当地交易日。
 
@@ -14,7 +14,7 @@
 - 当期模拟从信号日之后第一交易日开盘等权建仓，以交易日收盘计算收益和最大回撤。整月按日历月，截至周年日或之前最后一个收盘，交易日历未覆盖周年日时保留空白。缺行情的股票不计收益并提示。未计税费、滑点和买卖限制。
 - 更新时追加交易日、基准、除息记录及各样本对应日数据。个股复权基准调整须同步修订整段序列。V2.0 同池首次进入的信号由日报自动提取。每日发布不会自动联网补行情，缺少后续行情时不外推收益。
 
-## 估值.json
+## [估值.json](../估值中心/估值.json)
 
 使用 2026-12-31 复核底稿中至少有 1,180 条历史记录的公司，按 [V2.0](../选股标准/20261231.json) 计算。来源为[估值分析](https://data.eastmoney.com/gzfx/)、[财务报表](https://data.eastmoney.com/bbsj/)和[财报核算记录](../财务分析/)。
 
@@ -23,7 +23,7 @@
 - fcf 为最近三个完整财年经营净流入减长期资产购建支出，按时间升序排列，单位亿元。payouts 记录已复核的财年分期派息 period 及金额 amount，单位亿元。空数组表示未复核。简化 DCF 只供探索假设，股息按当前股本分摊，不等于公告每股派息。
 - 更新快照时同步替换对应日期和股票字段，保留既有财报文本的历史基准日。估值参考采用滚动每股归母盈利和扣非盈利较低值，乘正 PE 中位数与 25 倍中较低值。
 
-## 公司.json
+## [公司.json](../我的自选/公司.json)
 
 [我的自选](https://axin1240101543.github.io/DumbMoney/#watch) · [财务趋势](https://axin1240101543.github.io/DumbMoney/#trends) · [同行对比](https://axin1240101543.github.io/DumbMoney/#peers)
 
@@ -39,11 +39,13 @@
 在仓库根目录执行下列命令即可复核。生成的 site 目录不提交。
 
 ```sh
-node .github/check-daily.cjs
-node .github/research.cjs
-node .github/test-research.cjs
-node --check research.js
-node .github/check-tracking.cjs
+node 学习中心/lessons.cjs
+node 网站/indexes.cjs
+node 选股/check-daily.cjs
+node 研究工具/research.cjs
+node 研究工具/test-research.cjs
+node --check 研究工具/research.js
+node 我的自选/check-tracking.cjs
 ```
 
 GitHub Actions 对已发布日报和标准改动给出警告。日期、行情长度、正数、分组字段、重复记录、可比的财报分红和估值核对、固定历史案例测试失败时阻止部署。尚未结构化的定性判断、外部公告遗漏、数据供应商追溯修订仍需人工核查。

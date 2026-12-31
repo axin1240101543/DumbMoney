@@ -1,9 +1,9 @@
 // 以归档复盘表和两份报告为独立参照，防止计算口径静默改变
 const assert = require('node:assert/strict')
-const models = require('../models.js')
-const market = require('../数据/回测.json')
+const models = require('./models.js')
+const market = require('../策略回测/回测.json')
 const archive = require('../site/archive.json')
-const values = require('../数据/估值.json')
+const values = require('../估值中心/估值.json')
 // 固定截止日，不随新增行情改变基准答案
 const size = market.days.indexOf('2026-12-30')+1
 const data = {...market,days:market.days.slice(0,size)}

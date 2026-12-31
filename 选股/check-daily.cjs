@@ -1,7 +1,7 @@
 // 用 JSON 模板校验新版日报的栏目、分池和代码，旧日报沿用各自的表格。
 const fs = require('node:fs')
 const assert = require('node:assert/strict')
-const template = require('../模板/日报模板.json')
+const template = require('./日报模板.json')
 // 模板是栏目及表头的唯一来源，正文允许增加其他说明。
 const pools = template.blocks.filter(block=>block.pool)
 const sections = ['重点复核','持有跟踪与新买入条件分开判断','全球与ETF']

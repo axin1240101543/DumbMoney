@@ -1,8 +1,8 @@
 // 校验分类 JSON 档案，生成回测和自选页共用的研究快照。
 const fs = require('node:fs')
 const assert = require('node:assert/strict')
-const market = require('../数据/回测.json')
-const values = require('../数据/估值.json')
+const market = require('../策略回测/回测.json')
+const values = require('../估值中心/估值.json')
 // 读取 UTF-8 JSON，证券代码由源文件以字符串保存。
 function read(file){
   return JSON.parse(fs.readFileSync(file,'utf8'))
@@ -69,6 +69,8 @@ function parsePool(cells){
 // 旧日报保留原有表格列名和行，不倒推当时尚不存在的分池
 const reports = []
 for(const file of fs.readdirSync('选股',{recursive:true}).sort()){
+  // 日报模板与归档同目录，生成研究数据时跳过模板。
+  if(file==='日报模板.json') continue
   if(!file.endsWith('.json')) continue
   const key = file.slice(-13,-5)
   const {date:day,title,blocks} = read('选股/'+file)
