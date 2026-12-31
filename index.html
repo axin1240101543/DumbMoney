@@ -29,6 +29,7 @@ button:disabled{opacity:.45;cursor:default}
 #latest{background:#126e64;color:white;border-color:#126e64}
 .tools{gap:7px}
 article{border-radius:16px;padding:26px 30px;background:#12343e;color:#f0f8fa;position:relative;overflow:hidden}
+article summary{cursor:pointer;margin-top:12px;color:#82e4ca}
 article:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 100% 0,#217a713d,transparent 65%);pointer-events:none}
 article h2{color:#82e4ca;font-size:14px;letter-spacing:1px;margin-bottom:13px}
 article p{line-height:1.85;margin-top:9px;color:#dfecf0}
@@ -76,6 +77,9 @@ td:first-child,th:first-child{position:sticky;left:0;background:#f7fafb}
 }
 #rules .panel,.lesson{padding:21px 24px}
 #rules .panel p{padding:8px 0 0}
+#rules .change{display:block;background:#fff5e6;color:#854509;border-left:3px solid #d69736;padding:6px 12px;margin:5px 0}
+#ruleVersion{max-width:100%}
+#finance .review{background:#edf1f7;color:#405875}
 /* 标准正文里的可点击指标和当前定位的讲解 */
 #ruleText a{text-decoration:underline;text-underline-offset:4px;text-decoration-color:#70ada4}
 #ruleText a:hover,#ruleText a:focus-visible{background:#def3ed}
@@ -187,6 +191,8 @@ nav>a{margin-left:auto}
 <footer id="method"></footer>
 </section>
 <section id="rules" hidden>
+<!-- 日期倒序，默认显示最新生效的版本 -->
+<div class="tools"><label for="ruleVersion">标准版本</label><select id="ruleVersion"></select></div>
 <div class="row"><div><h1>选股标准</h1><small>点击带下划线的指标，查看讲解和算例。</small></div><a href="#learn">学习中心 →</a></div>
 <div id="ruleText"></div>
 </section>
@@ -222,10 +228,10 @@ nav>a{margin-left:auto}
 <div id="companies" class="tools"></div>
 <small id="companyHint" role="status"></small>
 </div>
-<div class="row"><div class="tools"><input id="metricQuery" type="search" placeholder="搜索指标，如 ROE、分红" aria-label="搜索指标"><label><input type="checkbox" id="different"> 只看通过结果不同的项</label></div></div>
+<div class="row"><div class="tools"><input id="metricQuery" type="search" placeholder="搜索指标，如 ROE、分红" aria-label="搜索指标"><label><input type="checkbox" id="different"> 只看判定不同的项</label></div></div>
 <div id="compareHint" role="status"></div>
 <div class="panel scroll" id="matrix"></div>
-<small>点击表中数值展开标准、核算和解读。通过数按全部 16 项统计，仅反映各报告基准日的情况。</small>
+<small>点击数值展开核算。V2.0 前 11 项核对量化条件与分池，后 5 项单独复核，不计入通过数。</small>
 </div>
 <footer>财报按报告期归档，价格和估值以分析中标注的行情日期为准。</footer>
 </section>
@@ -297,10 +303,27 @@ function render(text,d) {
   report.replaceChildren()
   const summary = add(report,'article')
   add(summary,'h2',label(d)+'　/　'+type)
+  // 新版日报先展示结论和各池，长篇复核说明可展开阅读
+  let notes = summary
+  if(lines.includes('【A类 · 稳健低估】')){
+    add(summary,'p',lines.shift())
+    notes = add(summary,'details')
+    add(notes,'summary','查看筛选过程、重点复核、持有跟踪与全球市场')
+  }
   let caption = '观察名单'
   for(let i=0;i<lines.length;) {
     const line = lines[i]
-    if(line.includes('|') && lines[i+1]?.includes('|')) {
+    // 新版日报按模板分池，即使没有候选也展示该池
+    if(/^【(A类|B类|C类|未入池) · /.test(line) && lines[i+1]?.startsWith('代码 |')){
+      const start = ++i
+      while(i<lines.length && lines[i].includes('|')) i++
+      const title = line.slice(1,-1)
+      if(i>start+1) table(lines.slice(start,i),title)
+      else add(add(report,'section','','panel'),'h2',title+' · 0 只','head')
+    } else if(line.startsWith('口径与资料。') && report.children.length>1){
+      add(report,'footer',line)
+      i++
+    } else if(line.includes('|') && lines[i+1]?.includes('|')) {
       const start = i
       while(i<lines.length && lines[i].includes('|')) i++
       table(lines.slice(start,i),caption)
@@ -308,7 +331,7 @@ function render(text,d) {
       if(line.startsWith('晚间全市场')) caption = line
       else {
         if(line.startsWith('全市场复筛')) caption = '全市场复筛'
-        add(summary,'p',line)
+        add(notes,'p',line)
       }
       i++
     }
@@ -541,7 +564,7 @@ function ruleParagraph(section,line){
   }
   paragraph.append(line.slice(start))
   if(line.startsWith('02.')) indicatorLink(add(paragraph,'small'),'每股收益','02')
-  if(line.startsWith('03.')){
+  if(line.includes('市净率（PB）')){
     indicatorLink(add(paragraph,'small'),'每股净资产','04')
     indicatorLink(add(paragraph,'small'),'PB ÷ PE','06')
   }
@@ -550,25 +573,47 @@ function ruleParagraph(section,line){
     indicatorLink(add(paragraph,'small'),'折价率','38')
   }
 }
-// 与归档文件共用同一份标准，按章节展示
+// 在原文旁注明改动，不修改旧版标准和历史判定
+const changes1231 = {
+  '09':'取消必须下跌 10%，交易天数移至第 06 项。',
+  '11':'A、C 仍要求 PE 分位 ≤30%，B 放宽至 ≤50%。',
+  '12':'A、C 仍要求价格位置 ≤25%，B 放宽至 ≤50%。',
+  '13':'第 08 项增加三年自由现金流检查，至少两年为正且合计为正。',
+  '14':'第 09 项改看四季合计和扣非增长季数，单季下滑不再直接淘汰。',
+  '15':'第 11 项按回撤分池，回撤超过 30% 只能研究 C 类。',
+  '16':'第 10 项新增成长例外。另增偿债、利润质量、竞争优势、估值情景和组合风险复核。'
+}
+// 首次打开按目录选择最新版，返回学习链接时保留原版本和滚动位置
 async function rules() {
   const root = byId('ruleText')
-  if(root.children.length) return
+  const selector = byId('ruleVersion')
+  if(root.children.length && root.dataset.version===selector.value) return
   root.textContent = '正在加载…'
   try {
-    // 默认展示 V2.0，旧版原文仍可从页面打开
-    const lines = (await read('./选股标准20261231.txt')).trim().split(/\r?\n/)
+    if(!selector.options.length){
+      const dates = (await read('./rules.txt')).trim().split(/\r?\n/)
+      dates.forEach((date,i)=>selector.add(new Option(label(date)+(i?' · 历史':' · 最新'),date)))
+    }
+    const date = selector.value
+    const path = './选股标准/'+date+'.txt'
+    const lines = (await read(path)).trim().split(/\r?\n/)
+    if(date!==selector.value) return
     const intro = lines.splice(0,2)
     root.replaceChildren()
+    root.dataset.version = date
     add(add(root,'article'),'strong',intro.join('　'))
-    add(root,'a','查看 2026-12-30 原版标准 ↗').href = './选股标准.txt'
+    add(root,'a','查看本版原文 ↗').href = path
     let section = root
     for(const line of lines.filter(Boolean)){
       if(/^[一二三四五六七八九十]+、/.test(line)){
         section = add(root,'section','','panel')
         add(section,'h2',line)
         } else if(line.length<12) add(section,'h3',line)
-        else ruleParagraph(section,line)
+        else {
+          ruleParagraph(section,line)
+          const change = date==='20261230' && changes1231[line.slice(0,2)]
+          if(change) add(section,'small','V2.0 调整 · '+change,'change')
+        }
     }
   } catch {
     root.textContent = '标准加载失败，请重新打开此页。'
@@ -693,7 +738,12 @@ function renderFinance(text,path){
     }
   }
 }
-// 根据原文的判定结果统计通过数，并支持只看未通过的项目
+byId('ruleVersion').onchange = rules
+// 人工复核项单独标色，避免把风险提示算作量化失败
+function checkStyle(status){
+  return status==='通过'?'ok':status==='未通过'?'miss':'review'
+}
+// 单份报告只统计有明确通过判定的项目
 function financeChecks(root,blocks){
   const head = add(root,'div','','row')
   const title = add(head,'h2')
@@ -701,7 +751,8 @@ function financeChecks(root,blocks){
   const filter = add(label,'input')
   filter.type = 'checkbox'
   label.append(' 只看未通过')
-  const passed = []
+  const others = []
+  let passed = 0
   for(const block of blocks){
     const [header,...lines] = block.split('\n')
     const [id,status,name] = header.split('｜')
@@ -709,15 +760,16 @@ function financeChecks(root,blocks){
     const detail = add(root,'details','','panel')
     detail.open = true
     const summary = add(detail,'summary')
-    add(summary,'span',status,ok?'ok':'miss')
+    add(summary,'span',status,checkStyle(status))
     summary.append(id+'　'+name)
     const body = add(detail,'div')
     // 对比摘要仅供横向浏览，单份报告保留完整核算
     for(const line of lines) if(!line.startsWith('对比：')) add(body,'p',line)
-    if(ok) passed.push(detail)
+    if(ok) passed++
+    if(status!=='未通过') others.push(detail)
   }
-  title.textContent = '逐项核对 · '+passed.length+' 项通过 / '+(blocks.length-passed.length)+' 项未通过'
-  filter.onchange = ()=>{ for(const item of passed) item.hidden = filter.checked }
+  title.textContent = '逐项核对 · '+passed+' 项通过 / '+(blocks.length-others.length)+' 项未通过 / '+(others.length-passed)+' 项复核'
+  filter.onchange = ()=>{ for(const item of others) item.hidden = filter.checked }
 }
 byId('period').onchange = finance
 // 按编号匹配各份报告，避免同一项因标题略有不同而错位
@@ -794,7 +846,8 @@ function compareReports(){
     const cell = add(head,'th',report.title)
     const passed = [...report.items.values()].filter(item=>item.status==='通过').length
     add(cell,'small','行情 '+report.date)
-    add(cell,'strong',passed+' / 16 项通过')
+    const failed = [...report.items.values()].filter(item=>item.status==='未通过').length
+    add(cell,'strong',passed+' 项通过 · '+failed+' 项未通过 · '+(report.items.size-passed-failed)+' 项复核')
   }
   const body = add(table,'tbody')
   const term = byId('metricQuery').value.trim().toLowerCase()
@@ -809,13 +862,13 @@ function compareReports(){
     const row = add(body,'tr')
     const title = add(row,'th',id+' '+(available[0]?.name ?? '暂无数据'))
     title.scope = 'row'
-    if(differs) add(title,'small','通过结果不同','miss')
+    if(differs) add(title,'small','判定不同','miss')
     for(const item of items){
       const cell = add(row,'td')
       if(!item){ cell.textContent = '未披露'; continue }
       const detail = add(cell,'details')
       const summary = add(detail,'summary')
-      add(summary,'span',item.status,item.status==='通过'?'ok':'miss')
+      add(summary,'span',item.status,checkStyle(item.status))
       summary.append(item.value ?? '查看核算')
       for(const line of item.lines) add(detail,'p',line)
     }

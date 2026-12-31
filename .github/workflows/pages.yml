@@ -28,8 +28,14 @@ jobs:
         run: |
           mkdir -p site/学习中心
           cp 学习中心/*.txt site/学习中心/
-          # 同时发布现行标准和旧版原文，保留历史链接
-          cp index.html 选股标准.txt 选股标准20261231.txt 历史涨跌.txt site/
+          # 按生效日倒序生成标准版本目录，并保留旧的两个下载地址
+          cp index.html 历史涨跌.txt site/
+          cp -r 选股标准 site/
+          find 选股标准 -maxdepth 1 -name '*.txt' -printf '%f\n' | grep -E '^[0-9]{8}\.txt$' | cut -c1-8 | LC_ALL=C sort -r > site/rules.txt
+          cp 选股标准/20261230.txt site/选股标准.txt
+          cp 选股标准/20261231.txt site/选股标准20261231.txt
+          # 新日报必须使用同一套分池表头和分池标记
+          node .github/check-daily.cjs
           # 按公司和财报期收录分析，保留原文供下载
           mkdir -p site/财务分析
           cp 财务分析/*.txt site/财务分析/
