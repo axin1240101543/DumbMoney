@@ -1,11 +1,11 @@
-// 读取公开文本档案，校验后生成页面共用的结构化快照
+// 校验分类 JSON 档案，生成回测和自选页共用的研究快照。
 const fs = require('node:fs')
 const assert = require('node:assert/strict')
 const market = require('../数据/回测.json')
 const values = require('../数据/估值.json')
-// 规范换行，保持原有数字精度和证券前导零
+// 读取 UTF-8 JSON，证券代码由源文件以字符串保存。
 function read(file){
-  return fs.readFileSync(file,'utf8').trim().replaceAll('\r','')
+  return JSON.parse(fs.readFileSync(file,'utf8'))
 }
 // 拒绝非法日历日期及先披露后报告等时间倒置
 function date(s){
@@ -50,8 +50,7 @@ for(const [code,series] of Object.entries(quotes)){
   }
 }
 // 校验分池价格、风险与增长门槛。未入池名单允许基本面未过
-function parsePool(line){
-  const cells = line.split('|').map(x=>x.trim())
+function parsePool(cells){
   const [id,name,...fields] = cells
   const reason = fields.pop()
   const pool = reason.startsWith('未入池')?'未入池':reason[0]
@@ -70,43 +69,45 @@ function parsePool(line){
 // 旧日报保留原有表格列名和行，不倒推当时尚不存在的分池
 const reports = []
 for(const file of fs.readdirSync('选股',{recursive:true}).sort()){
-  if(!file.endsWith('.txt')) continue
-  const key = file.slice(-12,-4)
-  const text = read('选股/'+file)
-  assert(file.replaceAll('\\','/')===key.slice(0,4)+'/'+key.slice(4,6)+'/'+key+'.txt' && text.startsWith(key),file)
-  const lines = text.split('\n')
-  const rows = lines.filter(x=>x.includes('|'))
-  const pools = key>='20261231'?rows.filter(x=>/^\d{6}\./.test(x)).map(parsePool):null
+  if(!file.endsWith('.json')) continue
+  const key = file.slice(-13,-5)
+  const {date:day,title,blocks} = read('选股/'+file)
+  assert(file.replaceAll('\\','/')===key.slice(0,4)+'/'+key.slice(4,6)+'/'+key+'.json' && day===key && title && blocks.length,file)
+  const notes = blocks.flatMap(block=>[block.text ?? block.caption].filter(Boolean))
+  const tables = blocks.filter(block=>block.columns)
+  const pools = key>='20261231'?tables.filter(table=>table.pool).flatMap(table=>table.rows.map(parsePool)):null
   if(pools){
-    for(const [,group,count] of text.matchAll(/([ABC])\s*类\s*(\d+)\s*只/g)){
+    for(const [,group,count] of notes.join('\n').matchAll(/([ABC])\s*类\s*(\d+)\s*只/g)){
       assert.equal(pools.filter(x=>x.pool===group).length,+count,key+' 分池数量不符')
     }
   }
-  reports.push({date:iso(key),title:lines[0].slice(8).trim(),notes:lines.slice(1).filter(x=>x && !x.includes('|')),pools,
-    tables:pools?undefined:rows.map(x=>x.replace(/^\||\|$/g,'').split('|').map(v=>v.trim()))})
+  reports.push({date:iso(key),title,notes,pools,tables:pools?undefined:tables.flatMap(table=>[table.columns,...table.rows])})
 }
 // 历史快照与原日报关联，复算涨跌并校验唯一性
-const history = read('历史涨跌.txt').split('\n')
-const records = history.slice(history.findIndex(x=>x.startsWith('代码 |'))+1).map(line=>{
-  const [code,name,type,day,baseDate,base,time,last,currency,change,group,reason] = line.split('|').map(x=>x.trim())
-  const signal = iso(day)
-  assert(reason && group && reports.some(x=>x.date===signal) && date(baseDate)<=signal && date(time.slice(0,10))>=baseDate,code)
+const history = read('历史涨跌/历史涨跌.json')
+assert(date(history.asOf) && history.market && history.method.length)
+const records = history.records.map(row=>{
+  const {code,name,type,signal,baseDate,base,time,last,currency,change,group,reason} = row
+  assert([code,name,type,base,last,currency,reason,group].every(v=>typeof v==='string' && v.trim()) &&
+    reports.some(x=>x.date===signal) && date(baseDate)<=signal && date(time.slice(0,10))>=baseDate,code)
   positive([+base,+last],code)
-  assert(Math.abs((last/base-1)*100-parseFloat(change))<0.011,code+' 涨跌计算有误')
-  return {code,name,type,signal,baseDate,base:+base,time,last:+last,currency,change:parseFloat(change),group,reason}
+  assert(Number.isFinite(change) && Math.abs((last/base-1)*100-change)<0.011,code+' 涨跌计算有误')
+  return {...row,base:+base,last:+last}
 })
 assert(records.length && new Set(records.map(x=>x.code)).size===records.length,'历史记录重复或缺失')
-// 解析每份财务分析，按编号检查完整性，保留原文便于核算
-const finance = fs.readdirSync('财务分析').filter(f=>f.endsWith('.txt')).map(file=>{
-  const text = read('财务分析/'+file)
-  const items = text.split('【按选股标准逐项核对】')[1].split('\n【')[0].trim().split(/\n\n+/).map((block,i)=>{
-    const [head,...lines] = block.split('\n')
-    const [id,status,name] = head.split('｜')
+// 核对 16 项的顺序、内容和 HTTPS 资料来源。
+const finance = fs.readdirSync('财务分析').filter(f=>f.endsWith('.json')).map(file=>{
+  const {title,period,sections} = read('财务分析/'+file)
+  assert(title && period && sections.length,file)
+  const {items} = sections.find(section=>section.title==='按选股标准逐项核对')
+  items.forEach(({id,status,name,lines},i)=>{
     assert(+id===i+1 && status && name && ['标准','核算','解读'].every(k=>lines.some(l=>l.startsWith(k+'：') && l.length>3)),file+' '+id)
-    return {id,status,name,lines}
   })
   assert.equal(items.length,16,file)
-  return {file,title:text.split('\n')[0],items}
+  for(const entry of sections.flatMap(section=>section.entries ?? [])){
+    if(typeof entry!=='string') assert(entry.name && new URL(entry.url).protocol==='https:',file+' 资料链接无效')
+  }
+  return {file,title,items}
 })
 // 同日估值不得引用未来披露，年度分红分期计一次
 const {asOf,period,stocks} = values

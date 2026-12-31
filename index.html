@@ -220,11 +220,10 @@ nav>a{margin-left:auto}
 <div class="row"><div><h1 id="title">选股日报</h1><small id="meta"></small></div>
 <div class="tools"><button id="older">上一期</button><select id="date" aria-label="按报告日期筛选"></select><button id="newer">下一期</button><button id="latest">最新一期</button></div></div>
 <div id="report" aria-live="polite">正在加载历史记录…</div>
-<footer class="row"><span>按北京时间归档 · 历史观察记录仅供研究</span><a id="raw" hidden>查看原文 ↗</a></footer>
+<footer>按北京时间归档 · 历史观察记录仅供研究</footer>
 </section>
 <section id="history" hidden>
-<div class="row"><div><h1>历史涨跌</h1><small id="snapshot"></small></div>
-<a href="./历史涨跌.txt" target="_blank" rel="noopener">查看 TXT 原文 ↗</a></div>
+<div class="row"><div><h1>历史涨跌</h1><small id="snapshot"></small></div></div>
 <div class="panel">
 <div class="head">
 <div id="stats" aria-live="polite">正在加载…</div>
@@ -320,12 +319,8 @@ function add(parent,tag,value='',style='') {
   parent.append(el)
   return el
 }
-// 兼容带首尾竖线的旧表和新版量化表
-function cells(line) {
-  return line.replace(/^\||\|$/g,'').split('|').map(v=>v.trim())
-}
 // 逐表建立搜索框，过滤时保留原始行序及数据精度
-function table(lines,caption) {
+function table({columns,rows,title:caption}) {
   const box = add(report,'section','','panel')
   const top = add(box,'div','','head')
   const heading = add(top,'h2')
@@ -335,14 +330,12 @@ function table(lines,caption) {
   search.ariaLabel = caption+'关键词'
   const grid = add(add(box,'div','','scroll'),'table')
   const head = add(add(grid,'thead'),'tr')
-  const columns = cells(lines[0])
   const numeric = columns.map(s=>/收盘|PE|%|市盈率/.test(s))
   columns.forEach((s,i)=>add(head,'th',s,numeric[i]?'num':''))
   const body = add(grid,'tbody')
-  for(const line of lines.slice(1)) {
-    if (/^[| :\-]+$/.test(line)) continue
+  for(const values of rows) {
     const row = add(body,'tr')
-    cells(line).forEach((s,i)=>add(row,'td',s,numeric[i]?'num':s.includes('通过全部')?'pass':''))
+    values.forEach((s,i)=>add(row,'td',s,numeric[i]?'num':s.includes('通过全部')?'pass':''))
     // 仅在带交易所后缀的 A 股行上提供自选入口
     const code = row.cells[0]?.textContent.match(/^(\d{6})\.(SH|SZ|BJ)$/)?.[1]
     if(code && row.cells[1]) tracking.star(row.cells[1],code,row.cells[1].textContent)
@@ -360,44 +353,27 @@ function table(lines,caption) {
   const empty = add(box,'p','没有匹配的记录')
   search.oninput()
 }
-// 按行识别正文、表格和同日多轮筛选标题
-function render(text,d) {
-  const lines = text.trim().split(/\r?\n/).map(l=>l.trim()).filter(Boolean)
-  const type = lines[0]?.startsWith(d) ? lines.shift().slice(8).trim() : '选股观察'
+// 按 JSON 中的顺序展示正文与各组表格，旧日报沿用原表格分组。
+function render({date,title,blocks}) {
   report.replaceChildren()
   const summary = add(report,'article')
-  add(summary,'h2',label(d)+'　/　'+type)
+  add(summary,'h2',label(date)+'　/　'+title)
   // 新版日报先展示结论和各池，长篇复核说明可展开阅读
   let notes = summary
-  if(lines.includes('【A类 · 稳健低估】')){
-    add(summary,'p',lines.shift())
+  const split = blocks.some(block=>block.pool==='A类') && Boolean(blocks[0]?.text)
+  if(split){
+    add(summary,'p',blocks[0].text)
     notes = add(summary,'details')
     add(notes,'summary','查看筛选过程、重点复核、持有跟踪与全球市场')
   }
-  let caption = '观察名单'
-  for(let i=0;i<lines.length;) {
-    const line = lines[i]
-    // 新版日报按模板分池，即使没有候选也展示该池
-    if(/^【(A类|B类|C类|未入池) · /.test(line) && lines[i+1]?.startsWith('代码 |')){
-      const start = ++i
-      while(i<lines.length && lines[i].includes('|')) i++
-      const title = line.slice(1,-1)
-      if(i>start+1) table(lines.slice(start,i),title)
-      else add(add(report,'section','','panel'),'h2',title+' · 0 只','head')
-    } else if(line.startsWith('口径与资料。') && report.children.length>1){
-      add(report,'footer',line)
-      i++
-    } else if(line.includes('|') && lines[i+1]?.includes('|')) {
-      const start = i
-      while(i<lines.length && lines[i].includes('|')) i++
-      table(lines.slice(start,i),caption)
-    } else {
-      if(line.startsWith('晚间全市场')) caption = line
-      else {
-        if(line.startsWith('全市场复筛')) caption = '全市场复筛'
-        add(notes,'p',line)
-      }
-      i++
+  for(const block of blocks.slice(split?1:0)){
+    if(block.rows){
+      // 空池保留标题和数量，便于区分未入选与缺数据。
+      if(block.pool && !block.rows.length) add(add(report,'section','','panel'),'h2',block.title+' · 0 只','head')
+      else table(block)
+    } else if(block.text){
+      if(block.text.startsWith('口径与资料。') && report.children.length>1) add(report,'footer',block.text)
+      else add(notes,'p',block.text)
     }
   }
 }
@@ -412,6 +388,10 @@ async function read(path) {
   if(!res.ok) throw Error('读取失败')
   return res.text()
 }
+// 页面内容和栏目目录使用同一套 JSON 读取方式，沿用现有网络错误处理。
+async function readJSON(path){
+  return JSON.parse(await read(path))
+}
 // 快速切换日期时丢弃过期请求
 async function show() {
   const token = ++sequence
@@ -422,15 +402,12 @@ async function show() {
   byId('meta').textContent = '共 '+dates.length+' 期报告'+(i===0 && d!==today?' · 今日暂无新报告':'')
   byId('older').disabled = i===dates.length-1
   byId('newer').disabled = i===0
-  const path = './选股/'+d.slice(0,4)+'/'+d.slice(4,6)+'/'+d+'.txt'
-  byId('raw').hidden = true
+  const path = './选股/'+d.slice(0,4)+'/'+d.slice(4,6)+'/'+d+'.json'
   report.textContent = '正在加载…'
   try {
-    const text = await read(path)
+    const data = await readJSON(path)
     if(token!==sequence) return
-    render(text,d)
-    byId('raw').href = path
-    byId('raw').hidden = false
+    render(data)
   } catch {
     if(token===sequence) report.textContent = '报告读取失败，请刷新重试。'
   }
@@ -438,7 +415,7 @@ async function show() {
 // 优先使用部署生成的索引，本地静态服务器可使用README中的日期
 async function init() {
   try {
-    dates = (await read('./dates.txt')).trim().split(/\s+/).filter(d=>/^\d{8}$/.test(d))
+    dates = await readJSON('./选股/index.json')
   } catch {
     dates = [...(await read('./README.md')).matchAll(/\[(\d{8}) /g)].map(m=>m[1]).sort().reverse()
   }
@@ -457,11 +434,10 @@ async function loadLessons(){
   if(!lessons.length){
     byId('topics').textContent = '正在加载指标…'
     try {
-      lessons = JSON.parse(await read('./lessons.json')).map(item=>({
+      lessons = (await readJSON('./学习中心/index.json')).map(item=>({
         ...item,
         // 分组名称与标准步骤分别用于导航、正文标注
-        group:item.category.split(' · ')[0],
-        id:item.file.split('-')[0]
+        group:item.category.split(' · ')[0]
       }))
     } catch {
       byId('topics').textContent = '指标加载失败，请重新打开学习中心。'
@@ -527,10 +503,6 @@ function showLesson(item){
   const card = add(topics,'section','','lesson panel')
   const heading = add(card,'div','','lesson-title')
   add(heading,'small',item.category.replace(/ · (\d)/,' · 标准步骤 $1'))
-  const link = add(heading,'a','TXT 原文 ↗')
-  link.href = './学习中心/'+encodeURIComponent(item.file)
-  link.target = '_blank'
-  link.rel = 'noopener'
   add(card,'h2',item.title)
   for(const block of item.intro.split('\n\n')){
     const lines = block.split('\n')
@@ -655,35 +627,33 @@ async function rules() {
   root.textContent = '正在加载…'
   try {
     if(!selector.options.length){
-      const dates = (await read('./rules.txt')).trim().split(/\r?\n/)
+      const dates = await readJSON('./选股标准/index.json')
       dates.forEach((date,i)=>selector.add(new Option(label(date)+(i?' · 历史':' · 最新'),date)))
     }
     const date = selector.value
-    const path = './选股标准/'+date+'.txt'
-    const lines = (await read(path)).trim().split(/\r?\n/)
+    const {title,version,sections} = await readJSON('./选股标准/'+date+'.json')
     if(date!==selector.value) return
-    const intro = lines.splice(0,2)
     root.replaceChildren()
     root.dataset.version = date
-    add(add(root,'article'),'strong',intro.join('　'))
-    add(root,'a','查看本版原文 ↗').href = path
-    let section = root
-    for(const line of lines.filter(Boolean)){
-      if(/^[一二三四五六七八九十]+、/.test(line)){
-        section = add(root,'section','','panel')
-        add(section,'h2',line)
-        } else if(line.length<12) add(section,'h3',line)
+    add(add(root,'article'),'strong',title+'　'+version)
+    for(const chapter of sections){
+      const section = add(root,'section','','panel')
+      add(section,'h2',chapter.title)
+      // 保留正文指标链接，以及旧版中标出的新版调整。
+      for(const line of chapter.lines){
+        if(line.length<12) add(section,'h3',line)
         else {
           ruleParagraph(section,line)
           const change = date==='20261230' && changes1231[line.slice(0,2)]
           if(change) add(section,'small','V2.0 调整 · '+change,'change')
         }
+      }
     }
   } catch {
     root.textContent = '标准加载失败，请重新打开此页。'
   }
 }
-// 历史快照按行保存代码、名称、类型、日期、价格、币种和价格变动
+// 缓存快照记录，按字段筛选，价格文本保留归档时的小数位。
 let records = []
 // 先筛选再排序，涨跌列按数值排序，点击日期回到首份报告
 function rank() {
@@ -692,29 +662,28 @@ function rank() {
   const type = byId('kind').value
   const key = byId('symbol').value.trim().toLowerCase()
   const descending = byId('direction').value==='desc'
-  const rows = records.filter(r=>(entry ? r[10]===entry : true) && r[2].endsWith(type) && (r[0]+r[1]).toLowerCase().includes(key))
-  rows.sort((a,b)=>(parseFloat(b[9])-parseFloat(a[9]))*(descending?1:-1))
+  const rows = records.filter(r=>(entry ? r.group===entry : true) && r.type.endsWith(type) && (r.code+r.name).toLowerCase().includes(key))
+  rows.sort((a,b)=>(b.change-a.change)*(descending?1:-1))
   const button = byId('sortChange')
   button.textContent = '累计涨跌 '+(descending?'↓':'↑')
   button.parentElement.setAttribute('aria-sort',descending?'descending':'ascending')
   const body = byId('ranking')
   body.replaceChildren()
   let up = 0, down = 0
-  for(const [code,name,kind,date,baseDate,base,time,price,currency,change,category,reason] of rows){
+  for(const {code,name,type:kind,signal,baseDate,base,time,last,currency,change,group,reason} of rows){
     const row = add(body,'tr')
     const cell = add(row,'td',name)
     if(kind==='A股') tracking.star(cell,code,name)
     add(cell,'small',code+' · '+kind)
-    const value = parseFloat(change)
-    if(value>0) up++
-    if(value<0) down++
-    add(row,'td',(value>0?'+':'')+change,'num '+(value>0?'up':value<0?'down':''))
+    if(change>0) up++
+    if(change<0) down++
+    add(row,'td',(change>0?'+':'')+change.toFixed(2)+'%','num '+(change>0?'up':change<0?'down':''))
     // 类型与依据均来自首次入选当期的记录。
-    add(row,'td',category)
-    add(add(row,'td'),'a',label(date)).href='#'+date
+    add(row,'td',group)
+    add(add(row,'td'),'a',signal).href='#'+signal.replaceAll('-','')
     add(row,'td',baseDate)
     add(row,'td',base,'num')
-    add(row,'td',price,'num')
+    add(row,'td',last,'num')
     add(row,'td',currency)
     add(row,'td',time)
     add(row,'td',reason)
@@ -727,18 +696,14 @@ function rank() {
   add(stats,'span','持平 '+(rows.length-up-down))
   byId('nothing').hidden = rows.length>0
 }
-// 独立读取快照，保留原文中的市场时间和计算说明
+// 独立读取快照及说明，不依赖研究页生成的副本。
 async function loadHistory() {
   if(records.length) return
   try {
-    const lines = (await read('./历史涨跌.txt')).trim().split(/\r?\n/)
-    const start = lines.findIndex(line=>line.startsWith('代码 |'))
-    if(start<0) throw Error('缺少表头')
-    byId('snapshot').textContent = lines[0].split('·').pop()+' · '+lines[1]
-    byId('method').textContent = lines.slice(2,start).join(' ')
-    // 只统计有入选分类和依据的记录。
-    if(!lines[start].endsWith(' | 入选类型 | 入选依据')) throw Error('缺少入选信息')
-    records = lines.slice(start+1).filter(Boolean).map(cells).filter(row=>row[10] && row[11])
+    const history = await readJSON('./历史涨跌/历史涨跌.json')
+    byId('snapshot').textContent = history.asOf+' · '+history.market
+    byId('method').textContent = history.method.join(' ')
+    records = history.records
     rank()
   } catch {
     byId('stats').textContent = '加载失败，请刷新重试'
@@ -759,50 +724,46 @@ async function finance(){
   let file
   try {
     if(!selector.options.length){
-      const names = (await read('./finance.txt')).trim().split(/\r?\n/)
-      for(const name of names) selector.add(new Option(name.replace(/\.txt$/,''),name))
+      const names = await readJSON('./财务分析/index.json')
+      for(const name of names) selector.add(new Option(name.replace(/\.json$/,''),name))
     }
     file = selector.value
     const path = './财务分析/'+encodeURIComponent(file)
-    const text = await read(path)
+    const data = await readJSON(path)
     if(file!==selector.value) return
-    renderFinance(text,path)
+    renderFinance(data)
   } catch {
     if(!file || file===selector.value) root.textContent = '财务分析暂时无法读取，请重新打开此页。'
   }
 }
-// 从同一份 TXT 生成结论、三表解读、逐条核算和资料来源
-function renderFinance(text,path){
+// 从同一份 JSON 生成结论、三表解读、逐条核算和资料来源。
+function renderFinance({title:name,period,sections}){
   const root = byId('analysis')
-  const [intro,...parts] = text.trim().replaceAll('\r','').split(/\n\n(?=【)/)
-  const [name,period] = intro.split('\n')
   root.replaceChildren()
   const links = add(root,'div','','tools')
-  add(links,'a','查看分析 TXT ↗').href = path
   const brief = add(root,'div','','panel')
   add(brief,'h2',name)
   // 从财报标题读取证券代码，跳转时定位到当前公司
   const code = name.match(/（(\d{6})）/)?.[1]
   if(code) tracking.links(links,code,name.split('（')[0])
   add(brief,'small',period)
-  for(const part of parts){
-    const [heading,...lines] = part.split('\n')
-    if(heading==='【按选股标准逐项核对】'){
-      financeChecks(root,lines.join('\n').trim().split(/\n\n/))
+  for(const {title,items,entries} of sections){
+    if(items){
+      financeChecks(root,items)
       continue
     }
-    const box = heading==='【结论】'?brief:add(root,'section','','panel')
-    if(box!==brief) add(box,'h2',heading.slice(1,-1))
-    for(const line of lines.filter(Boolean)){
-      // 原文链接使用独立标签页，避免丢失当前报告位置
-      const source = line.match(/^(.+?) (https:\/\/\S+)$/)
-      if(source){
-        const link = add(add(box,'p'),'a',source[1]+' ↗')
-        link.href = source[2]
+    const box = title==='结论'?brief:add(root,'section','','panel')
+    if(box!==brief) add(box,'h2',title)
+    for(const entry of entries){
+      if(typeof entry==='string') add(box,entry.includes('｜')?'h3':'p',entry)
+      // 保留财报 PDF 和其他外部资料，在新标签页打开。
+      else if(entry.url.startsWith('https://')){
+        const link = add(add(box,'p'),'a',entry.name+' ↗')
+        link.href = entry.url
         link.target = '_blank'
         link.rel = 'noopener noreferrer'
-        if(source[1].includes('第三季度报告（深交所')) links.append(link.cloneNode(true))
-      } else add(box,line.includes('｜')?'h3':'p',line)
+        if(entry.name.includes('第三季度报告（深交所')) links.append(link.cloneNode(true))
+      }
     }
   }
 }
@@ -812,7 +773,7 @@ function checkStyle(status){
   return status==='通过'?'ok':status==='未通过'?'miss':'review'
 }
 // 单份报告只统计有明确通过判定的项目
-function financeChecks(root,blocks){
+function financeChecks(root,items){
   const head = add(root,'div','','row')
   const title = add(head,'h2')
   const label = add(head,'label')
@@ -821,9 +782,7 @@ function financeChecks(root,blocks){
   label.append(' 只看未通过')
   const others = []
   let passed = 0
-  for(const block of blocks){
-    const [header,...lines] = block.split('\n')
-    const [id,status,name] = header.split('｜')
+  for(const {id,status,name,lines} of items){
     const ok = status==='通过'
     const detail = add(root,'details','','panel')
     detail.open = true
@@ -836,21 +795,17 @@ function financeChecks(root,blocks){
     if(ok) passed++
     if(status!=='未通过') others.push(detail)
   }
-  title.textContent = '逐项核对 · '+passed+' 项通过 / '+(blocks.length-others.length)+' 项未通过 / '+(others.length-passed)+' 项复核'
+  title.textContent = '逐项核对 · '+passed+' 项通过 / '+(items.length-others.length)+' 项未通过 / '+(others.length-passed)+' 项复核'
   filter.onchange = ()=>{ for(const item of others) item.hidden = filter.checked }
 }
 byId('period').onchange = finance
 // 按编号匹配各份报告，避免同一项因标题略有不同而错位
 async function readComparison(file){
-  const text = (await read('./财务分析/'+encodeURIComponent(file))).replaceAll('\r','')
-  const [title,period] = text.split('\n')
-  const section = text.split('【按选股标准逐项核对】')[1].split('\n【')[0]
+  const {title,period,sections} = await readJSON('./财务分析/'+encodeURIComponent(file))
+  const section = sections.find(section=>section.title==='按选股标准逐项核对')
   // 每个编号保存原判定、可选的对比摘要和完整核算
   const items = new Map()
-  for(const block of section.trim().split(/\n\n+/)){
-    const [header,...lines] = block.split('\n')
-    const [id,status,name] = header.split('｜')
-    if(!/^\d{2}$/.test(id)) continue
+  for(const {id,status,name,lines} of section.items){
     const value = lines.find(line=>line.startsWith('对比：'))?.slice(3)
     items.set(id,{status,name,value,lines:lines.filter(line=>!line.startsWith('对比：'))})
   }
@@ -866,7 +821,7 @@ async function loadComparison(){
   if(box.children.length) return
   box.textContent = '正在读取报告…'
   try{
-    const files = (await read('./finance.txt')).trim().split(/\r?\n/).filter(Boolean)
+    const files = await readJSON('./财务分析/index.json')
     // 单份异常不影响其它公司，默认勾选两家不同公司
     const results = await Promise.allSettled(files.map(readComparison))
     const selected = new Set()
