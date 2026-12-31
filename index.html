@@ -556,10 +556,12 @@ async function rules() {
   if(root.children.length) return
   root.textContent = '正在加载…'
   try {
-    const lines = (await read('./选股标准.txt')).trim().split(/\r?\n/)
+    // 默认展示 V2.0，旧版原文仍可从页面打开
+    const lines = (await read('./选股标准20261231.txt')).trim().split(/\r?\n/)
     const intro = lines.splice(0,2)
     root.replaceChildren()
     add(add(root,'article'),'strong',intro.join('　'))
+    add(root,'a','查看 2026-12-30 原版标准 ↗').href = './选股标准.txt'
     let section = root
     for(const line of lines.filter(Boolean)){
       if(/^[一二三四五六七八九十]+、/.test(line)){

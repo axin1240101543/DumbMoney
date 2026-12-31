@@ -28,7 +28,8 @@ jobs:
         run: |
           mkdir -p site/学习中心
           cp 学习中心/*.txt site/学习中心/
-          cp index.html 选股标准.txt 历史涨跌.txt site/
+          # 同时发布现行标准和旧版原文，保留历史链接
+          cp index.html 选股标准.txt 选股标准20261231.txt 历史涨跌.txt site/
           # 按公司和财报期收录分析，保留原文供下载
           mkdir -p site/财务分析
           cp 财务分析/*.txt site/财务分析/
