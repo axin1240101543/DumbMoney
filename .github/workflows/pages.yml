@@ -21,6 +21,20 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      # 已发布档案如有修改，在本次运行摘要中提示复核，允许有意订正
+      - name: 检查历史日报与标准是否被改写
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            git -c core.quotepath=false diff --name-only --no-renames --diff-filter=MD "$BEFORE" HEAD -- 选股/ 选股标准/ | while read -r path; do
+              echo "::warning::已发布档案有改动，请核对 $path"
+              echo "- 已发布档案有改动，请核对 $path" >> "$GITHUB_STEP_SUMMARY"
+            done
+          fi
       # 生成学习中心索引，同时保留每个指标的原文
       - name: 整理学习中心
         run: node .github/lessons.cjs
@@ -36,6 +50,13 @@ jobs:
           cp 选股标准/20261231.txt site/选股标准20261231.txt
           # 新日报必须使用同一套分池表头和分池标记
           node .github/check-daily.cjs
+          # 先生成并校验研究数据，再发布两个研究页面共用的计算与交互脚本
+          node .github/research.cjs
+          node .github/test-research.cjs
+          node --check research.js
+          cp models.js research.js site/
+          cp 数据/回测.json site/market.json
+          cp 数据/估值.json site/values.json
           # 按公司和财报期收录分析，保留原文供下载
           mkdir -p site/财务分析
           cp 财务分析/*.txt site/财务分析/
