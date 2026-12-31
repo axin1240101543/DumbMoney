@@ -182,6 +182,24 @@ nav>a{margin-left:auto}
   .research .tools select{flex:auto}
   .tabs{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;font-size:14px;gap:0}
 }
+/* 自选与同行复用财务分析卡片，小屏按四列排列导航 */
+.star{padding:0 6px;margin-left:6px;height:29px;color:#647885;font-size:17px;line-height:1}
+.star[aria-pressed=true]{background:#fff4d8;color:#975a00;border-color:#e8c582}
+.research .signal{color:#99511e;background:#fff5e7;padding:6px 10px;border-radius:7px}
+.research .panel .tools{margin:8px 0}
+.research .tools label.check{display:flex;align-items:center;flex:none;min-width:0;gap:5px}
+.research .check input{width:auto;height:auto;accent-color:#126e64}
+.research .panel p{padding:6px 0}
+.research .searchList{max-height:210px;overflow:auto}
+.research .searchList .row{margin:6px 0}
+.research tr.focus td{background:#e5f5ef;color:#105e51}
+#watch input[type=number]{width:135px}
+#financialData input[type=search],#watch input[type=search]{height:39px;width:min(320px,100%)}
+#financialData .tiles div{padding:12px}
+#financialData .tiles strong{font-size:20px}
+#financialData th:first-child,#financialData td:first-child{position:sticky;left:0;background:#f5f9f9}
+#financialData .panel{padding:18px}
+@media(min-width:1061px){.tabs{gap:clamp(10px,1.35vw,21px)}}
 </style>
 </head>
 <body>
@@ -189,6 +207,7 @@ nav>a{margin-left:auto}
 <div class="tabs">
 <a href="#rules" data-page="rules">选股标准</a>
 <a href="#today" data-page="daily">今日选股</a>
+<a href="#watch" data-page="watch">我的自选</a>
 <a href="#history" data-page="history">历史涨跌</a>
 <a href="#backtest" data-page="backtest">策略回测</a>
 <a href="#valuation" data-page="valuation">估值中心</a>
@@ -251,7 +270,9 @@ nav>a{margin-left:auto}
 </article>
 </section>
 <section id="finance" hidden>
-<div class="row"><h1>财务分析</h1><div class="tools modes"><a href="#finance">单份报告</a><a href="#compare">公司对比</a></div></div>
+<div class="row"><h1>财务分析</h1><div class="tools modes"><a href="#finance">单份报告</a><a href="#compare">公司对比</a><a href="#trends">财务趋势</a><a href="#peers">同行对比</a></div></div>
+<!-- 年度和同期报告共用公司搜索与行业数据 -->
+<div id="financialData" class="research" hidden></div>
 <select id="period" aria-label="公司与财报期"></select>
 <div id="analysis"></div>
 <!-- 公司搜索只筛选候选列表，指标搜索只筛选表格行 -->
@@ -271,9 +292,11 @@ nav>a{margin-left:auto}
 <!-- 访问研究页时才加载对应数据，避免拖慢日报 -->
 <section id="backtest" class="research" hidden></section>
 <section id="valuation" class="research" hidden></section>
+<section id="watch" class="research" hidden></section>
 </main>
 <script src="./models.js"></script>
 <script src="./research.js"></script>
+<script src="./tracking.js"></script>
 <script>
 // 复用导航品牌图形，添加独立 SVG 文档所需的命名空间
 const logo = document.querySelector('nav svg').cloneNode(true)
@@ -320,6 +343,9 @@ function table(lines,caption) {
     if (/^[| :\-]+$/.test(line)) continue
     const row = add(body,'tr')
     cells(line).forEach((s,i)=>add(row,'td',s,numeric[i]?'num':s.includes('通过全部')?'pass':''))
+    // 仅在带交易所后缀的 A 股行上提供自选入口
+    const code = row.cells[0]?.textContent.match(/^(\d{6})\.(SH|SZ|BJ)$/)?.[1]
+    if(code && row.cells[1]) tracking.star(row.cells[1],code,row.cells[1].textContent)
   }
   // 实时显示匹配条数，支持清空搜索恢复
   search.oninput = ()=>{
@@ -677,6 +703,7 @@ function rank() {
   for(const [code,name,kind,date,baseDate,base,time,price,currency,change,category,reason] of rows){
     const row = add(body,'tr')
     const cell = add(row,'td',name)
+    if(kind==='A股') tracking.star(cell,code,name)
     add(cell,'small',code+' · '+kind)
     const value = parseFloat(change)
     if(value>0) up++
@@ -754,6 +781,9 @@ function renderFinance(text,path){
   add(links,'a','查看分析 TXT ↗').href = path
   const brief = add(root,'div','','panel')
   add(brief,'h2',name)
+  // 从财报标题读取证券代码，跳转时定位到当前公司
+  const code = name.match(/（(\d{6})）/)?.[1]
+  if(code) tracking.links(links,code,name.split('（')[0])
   add(brief,'small',period)
   for(const part of parts){
     const [heading,...lines] = part.split('\n')
@@ -933,7 +963,9 @@ function route() {
   const lessonLink = /^learn-\d+$/.test(hash)
   // 公司对比可直接分享链接，仍属于财务分析栏目
   const comparing = hash==='compare'
-  const active = comparing?'finance':lessonLink?'learn':['rules','history','learn','finance','backtest','valuation'].includes(hash)?hash:'daily'
+  // 财务趋势和同行对比可携带六位股票代码
+  const detail = hash.match(/^(trends|peers)(?:-(\d{6}))?$/)
+  const active = comparing || detail?'finance':lessonLink?'learn':['rules','history','learn','finance','backtest','valuation','watch'].includes(hash)?hash:'daily'
   if(active==='learn') byId('query').value = ''
   for(const link of document.querySelectorAll('.tabs a')){
     const selected = link.dataset.page===active
@@ -951,15 +983,18 @@ function route() {
     }
   }
   if(active==='history') loadHistory()
+  if(active==='watch') tracking.open('watch')
   if(active==='backtest' || active==='valuation') openResearch(active)
   if(active==='finance'){
     for(const link of document.querySelectorAll('#finance .modes a')){
-      if(link.hash===location.hash) link.setAttribute('aria-current','page')
+      if(link.hash===(detail?'#'+detail[1]:location.hash)) link.setAttribute('aria-current','page')
       else link.removeAttribute('aria-current')
     }
-    byId('period').hidden = byId('analysis').hidden = comparing
+    byId('period').hidden = byId('analysis').hidden = comparing || !!detail
     byId('comparison').hidden = !comparing
-    if(comparing) loadComparison()
+    byId('financialData').hidden = !detail
+    if(detail) tracking.open(detail[1],detail[2])
+    else if(comparing) loadComparison()
     else if(!byId('analysis').children.length) finance()
   }
   if(active==='learn') loadLessons()

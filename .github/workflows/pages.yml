@@ -54,6 +54,10 @@ jobs:
           node .github/research.cjs
           node .github/test-research.cjs
           node --check research.js
+          # 校验全市场快照与跟踪逻辑，不发布浏览器中的个人信息
+          node .github/check-tracking.cjs
+          cp tracking.js site/
+          cp 数据/公司.json site/companies.json
           cp models.js research.js site/
           cp 数据/回测.json site/market.json
           cp 数据/估值.json site/values.json

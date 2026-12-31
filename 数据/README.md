@@ -23,6 +23,17 @@
 - fcf 为最近三个完整财年经营净流入减长期资产购建支出，按时间升序排列，单位亿元。payouts 记录已复核的财年分期派息 period 及金额 amount，单位亿元。空数组表示未复核。简化 DCF 只供探索假设，股息按当前股本分摊，不等于公告每股派息。
 - 更新快照时同步替换对应日期和股票字段，保留既有财报文本的历史基准日。估值参考采用滚动每股归母盈利和扣非盈利较低值，乘正 PE 中位数与 25 倍中较低值。
 
+## 公司.json
+
+[我的自选](https://axin1240101543.github.io/DumbMoney/#watch) · [财务趋势](https://axin1240101543.github.io/DumbMoney/#trends) · [同行对比](https://axin1240101543.github.io/DumbMoney/#peers)
+
+本期按 2026-12-30 收盘时沪深北 A 股样本建档，剔除存托凭证。行业采用当期东方财富行业分类。来源为[业绩报表](https://data.eastmoney.com/bbsj/202512/yjbb.html)、[利润表与现金流等报表](https://data.eastmoney.com/bbsj/)、[分红送转](https://data.eastmoney.com/yjfp/)和[历史估值](https://data.eastmoney.com/gzfx/)。采用可见的比较数据，可能含追溯调整或上市前财务记录，不用于回填当时的入选名单。
+
+- prior、asOf 是相邻两个完整交易日，signal 是对应日报日。每家公司的 previous、latest 依次保存收盘价、PE、PB、五年正 PE 分位、一年复权价格位置和一年最大回撤。后三列为百分数，回撤带负号。仅对进入深入复核范围的公司提供后三列、四季扣非增幅 growth 及非负增长季数 quarters。reason 为全市场筛选记录中的主要原因。后续更新时按代码滚动替换两期快照，不能只更新日期。
+- history 与 periods 按顺序对应，前五项为完整财年，末两项为连续两年同期前三季。每项数值的顺序、单位与 metrics、units 一致。null 代表未取得可靠记录或不适用。股息按所属年、除息日去重，按每十股派现和方案披露总股本估算，不保证涵盖所有特别分红。2025 年美的与云南白药使用已核对的合计金额。
+- 同行中位数按每项的有效值单独计算，剔除当前公司。排名含当前公司，同值并列。前五年按年报比较，前三季按累计同比，不将年报与季报拼接。
+- 名单、关注价和首次打开自选时的跟踪基准只保存在当前浏览器的 DumbMoney.watch.v1 中。切换到网页时比较归档收盘与关注价、相邻明确分池记录及财务条件。清除站点数据会丢失本地记录。不会自动联网更新、跨设备同步或后台推送。
+
 ## 发布检查
 
 在仓库根目录执行下列命令即可复核。生成的 site 目录不提交。
@@ -32,6 +43,7 @@ node .github/check-daily.cjs
 node .github/research.cjs
 node .github/test-research.cjs
 node --check research.js
+node .github/check-tracking.cjs
 ```
 
 GitHub Actions 对已发布日报和标准改动给出警告。日期、行情长度、正数、分组字段、重复记录、可比的财报分红和估值核对、固定历史案例测试失败时阻止部署。尚未结构化的定性判断、外部公告遗漏、数据供应商追溯修订仍需人工核查。

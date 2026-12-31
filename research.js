@@ -197,6 +197,8 @@ async function openResearch(page){
       if(!s){add(output,'p','没有匹配的股票，请更换搜索词。');return}
       const overview = add(output,'section','','panel')
       add(overview,'h2',s.name+' · '+s.industry+' · 收盘 '+money(s.price))
+      // 沿用当前公司，无需到财务页重复搜索
+      tracking.links(add(overview,'div','','tools'),s.code,s.name)
       add(overview,'small','财报披露 '+s.notice+'　历史样本 '+s.days+' 日　PE '+num(s.pe)+' 倍　PB '+num(s.pb)+' 倍')
       const summary = add(overview,'div')
       const form = add(output,'section','','panel')
